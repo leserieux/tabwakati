@@ -54,14 +54,16 @@ export async function adjustBalance(formData: FormData) {
   const res = (data ?? null) as AdjustResult | null;
   const failure = error?.message || (!res || res.success !== true ? res?.error || "Réponse inattendue de la base." : null);
 
-  await logAdminAction({
-    action: req.depositTxId ? "balance.credit_deposit" : req.direction === "credit" ? "balance.credit" : "balance.debit",
-    summary: `${verb} manuel ${req.amount} ${req.asset} (motif : ${reason})`,
-    target: req.userId,
-    changes: failure ? undefined : [{ field: `available_balance ${req.asset}`, before: res?.balance_before ?? null, after: res?.balance_after ?? null }],
-    status: failure ? "error" : "success",
-    errorMessage: failure ?? undefined
-  });
+  // En cas de succès, le journal d'audit est écrit par fn_admin_adjust_balance, dans la même transaction.
+  if (failure) {
+    await logAdminAction({
+      action: req.depositTxId ? "balance.credit_deposit" : req.direction === "credit" ? "balance.credit" : "balance.debit",
+      summary: `${verb} manuel ${req.amount} ${req.asset} (motif : ${reason})`,
+      target: req.userId,
+      status: "error",
+      errorMessage: failure
+    });
+  }
 
   revalidatePath(`/dashboard/users/${req.userId}`);
   revalidatePath("/dashboard/deposits");

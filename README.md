@@ -154,10 +154,10 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [ ] Protection contre les mots de passe compromis, expiration des OTP < 1 h, mise à jour Postgres.
 
 **1.C Actions atomiques et double validation imposée**
-- [ ] Un patron unique : validation + effet + écriture dans `admin_audit_log` (avec `actor_id` et rôle) dans une seule transaction. Motif obligatoire, acteur vérifié dans `admin_users`.
-- [ ] Appliquer ce patron à `fn_admin_adjust_balance`, `fn_admin_reclaim_user_balance` (prêts adossés au staking et portefeuille futures à gérer), `fn_burn_tokens` (rejeter un montant NULL).
-- [ ] Nouvelle fonction de liquidité de trésorerie, qui remplace l'écriture directe de `liquidity/actions.ts`.
-- [ ] Approbation exigée par la base (`p_approval_id`) au-dessus d'un seuil, pour toute opération d'argent.
+- [x] Un patron unique : validation + effet + écriture dans `admin_audit_log` (avec `actor_id` et rôle) dans une seule transaction. Motif obligatoire, acteur vérifié dans `admin_users` (4/12/2026 : helpers `fn_admin_resolve_actor` et `fn_admin_audit_write`).
+- [x] Appliquer ce patron à `fn_admin_adjust_balance`, `fn_admin_reclaim_user_balance` (refuse tant qu'un prêt est actif ou une position futures ouverte), `fn_burn_tokens` (montant NULL rejeté) (4/12/2026).
+- [x] Nouvelle fonction de liquidité de trésorerie `fn_admin_adjust_liquidity`, qui remplace l'écriture directe de `liquidity/actions.ts` (4/12/2026).
+- [ ] Approbation exigée par la base (`p_approval_id`) au-dessus d'un seuil, pour toute opération d'argent. **Seuil décidé : 100 USD. Reporté** (priorité du moment : une console claire et fiable ; la sécurité vient ensuite).
 - [ ] Une approbation validée expire, une demande bloquée en `executing` est reprise.
 
 **1.D Une lecture par écran**
