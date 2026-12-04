@@ -125,7 +125,7 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 ### À faire tout de suite (hors phases)
 
 - [ ] Mettre `ADMIN_LEGACY_LOGIN=off` dans Vercel (les 2 comptes nominatifs existent).
-- [ ] Enquêter sur le crédit non expliqué de **+973,245 WAKATI du 27/11/2026 à 11:39** (`balance_ledger.id = 277`, solde passé de 902 à 1 875,245, aucune transaction associée, probablement un UPDATE SQL manuel). L'alerte s'éteint seule après 7 jours : retrouver l'auteur et documenter avant.
+- [x] Crédit de **+973,245 WAKATI du 27/11/2026 à 11:39** (`balance_ledger.id = 277`) : expliqué, c'est un P2P légitime du wallet admin (voir 1.E, faux positif de l'alerte).
 
 ### Phase 0 — Nettoyage ✅
 
@@ -145,10 +145,11 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [ ] Générer les types TypeScript (`supabase gen types typescript`).
 
 **1.B Sécurité des fonctions et des droits**
-- [ ] Helper `assert_service_role()` basé sur `auth.role()`. Le test `current_role` actuel (`fn_admin_adjust_balance`, `decrement_balance`…) ne protège rien : dans une fonction `SECURITY DEFINER` il renvoie le propriétaire de la fonction.
-- [ ] Empêcher que de futures fonctions soient exécutables par `anon` / `authenticated` par défaut.
-- [ ] `v_active_loans_health` : `security_invoker` ou accès restreint (lisible aujourd'hui par tout utilisateur connecté).
-- [ ] Retirer INSERT/UPDATE/DELETE à `authenticated` sur `treasury_ledger`, `treasury_wallets`, `platform_fees`, `user_kyc`, `user_risk_flags`.
+- [x] Helper `is_service_context()` / `assert_service_role()` (`auth.role()` + session postgres) ; appliqué à `transfer_between_users_safe` (4/12/2026, seule fonction exécutable par `authenticated` avec ce défaut ; elle ne fonctionne de toute façon pas : colonne `supported_assets.transfer_fee` absente, à supprimer ou réparer).
+- [ ] Remplacer le test `current_role` dans les 9 autres fonctions (`fn_admin_adjust_balance`, `decrement_balance`, `increment_balance`, `execute_p2p_transfer`, `process_user_deposit*`, `admin_futures_*`). Elles ne sont pas exécutables par `anon` / `authenticated` : correctif groupé avec la 1.C. Attention : `initiate_airtime_purchase` (appelable par `authenticated`) appelle `decrement_balance`, donc ne pas durcir `decrement_balance` sans réécrire cet appelant.
+- [x] Empêcher que de futures fonctions soient exécutables par `anon` / `authenticated` par défaut (4/12/2026). Toute nouvelle fonction appelée par l'app demande un `GRANT EXECUTE` explicite.
+- [ ] `v_active_loans_health` : la vue filtre déjà `user_id = auth.uid()` (pas de fuite), mais reste signalée `SECURITY DEFINER` par le linter. Passer en `security_invoker` après vérification des politiques RLS de `loans` et `asset_prices`.
+- [x] Retirer INSERT/UPDATE/DELETE à `authenticated` sur `treasury_ledger`, `treasury_wallets`, `platform_fees`, `user_kyc`, `user_risk_flags` (4/12/2026 ; `user_kyc` garde la lecture de sa propre ligne).
 - [ ] Sortir les schémas `backups` et `ops_backup` de l'API, exporter puis supprimer.
 - [ ] Protection contre les mots de passe compromis, expiration des OTP < 1 h, mise à jour Postgres.
 
@@ -166,6 +167,7 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [ ] `fn_daily_earnings_summary` : la ligne `v_lines := v_lines || '' || v_tip` échoue chaque jour (le cron `daily-earnings-summary` est en échec depuis au moins 4 jours).
 - [ ] Gel de compte (`trg_enforce_account_controls`) : passer en **liste blanche** (aujourd'hui `staking` et `wakati_purchase` ne sont pas bloqués) et vérifier futures, roue, prédictions.
 - [ ] `fn_admin_generate_alerts` : ne plus avaler les erreurs des contrôles risque et connexions ; seuil de connexions par nom et par IP ; l'alerte « solde modifié sans transaction » ne s'éteint plus seule.
+- [ ] Alerte « solde modifié sans transaction » : compter aussi les P2P **reçus** (`transactions.counterparty_id`). Faux positif confirmé sur `balance_ledger.id = 277` : transfert P2P légitime du wallet admin, une seule ligne `transactions` au nom de l'émetteur.
 - [ ] Appliquer les limites journalières et mensuelles aux retraits (aujourd'hui seuls l'airtime et le dépôt mobile money les consultent).
 
 **1.F Edge functions**
