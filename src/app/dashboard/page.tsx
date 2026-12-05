@@ -7,10 +7,11 @@ import { ensureTodaySnapshot, loadSnapshots, coverageOfDay } from "@/modules/tre
 import { compare, comparePoints, type Delta } from "@/modules/revenue/trends";
 import { loadFunding, actionText, type FundingLine } from "@/modules/treasury/funding";
 import { loadPnl } from "@/modules/revenue/pnl";
+import { loadProductPnl } from "@/modules/revenue/product-pnl";
 import { loadControls } from "@/modules/system/controls";
 import { statusLabel, statusTone, lineRatio } from "@/modules/treasury/asset-view";
 import { formatCompactNumber, formatCompactUsd, formatDateTime, formatNumber, formatUsd, formatPct } from "@/core/format";
-import { PageHeader, Section, Pill, CoverageBar, ErrorNote, type Tone } from "@/components/ui";
+import { PageHeader, Section, Pill, CoverageBar, ErrorNote, TableWrap, Th, Td, type Tone } from "@/components/ui";
 import { can } from "@/core/auth/session";
 import RestrictedHome from "@/components/restricted-home";
 
@@ -35,7 +36,7 @@ export default async function TodayPage() {
 
   const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
   const since14d = new Date(now - 14 * DAY).toISOString();
-  const [usersTotal, usersActive, usersNew, volume, credit, recon, pending, stuck, failed, sweepFails, paused, pnl30, controls, prices, usersNewPrev, snaps] = await Promise.all([
+  const [usersTotal, usersActive, usersNew, volume, credit, recon, pending, stuck, failed, sweepFails, paused, pnl30, controls, prices, usersNewPrev, snaps, productPnl] = await Promise.all([
     db.from("admin_users_overview").select("id", { count: "exact", head: true }),
     db.from("admin_users_overview").select("id", { count: "exact", head: true }).gte("last_activity_at", since7d),
     db.from("admin_users_overview").select("id", { count: "exact", head: true }).gte("created_at", since7d),
@@ -51,7 +52,8 @@ export default async function TodayPage() {
     loadControls(),
     loadPrices(),
     db.from("admin_users_overview").select("id", { count: "exact", head: true }).gte("created_at", since14d).lt("created_at", since7d),
-    loadSnapshots(dayKey(now - 10 * DAY), dayKey(now)).catch(() => ({ rows: [], error: "relevés illisibles" }))
+    loadSnapshots(dayKey(now - 10 * DAY), dayKey(now)).catch(() => ({ rows: [], error: "relevés illisibles" })),
+    loadProductPnl(30)
   ]);
 
   // Couverture : custody réelle (on-chain + PawaPay), comme la page Solvabilité.
@@ -232,9 +234,40 @@ export default async function TodayPage() {
           <MoneyHero money={futuresMoney.data} currency="WAKATI" usdPrice={prices.get("WAKATI") ?? null} compact />
         </Section>
       )}
+
+      <Section title="Résultat par produit (30 jours)" hint="Ce que chaque produit rapporte (+) ou coûte (−) à la plateforme, en dollars, même calcul que Finance › Résultat (P&L) : la somme des lignes est le résultat net du P&L.">
+        <ErrorNote text={productPnl.error} />
+        {productPnl.rows.length === 0 ? (
+          !productPnl.error && <div className="wk-exchange-empty"><div><strong>Aucun flux</strong><p>Aucun résultat enregistré sur les 30 derniers jours.</p></div></div>
+        ) : (
+          <TableWrap>
+            <thead><tr><Th>Produit</Th><Th right>Frais encaissés</Th><Th right hideSm>Jeu / trading</Th><Th right hideSm>Coûts versés</Th><Th right>Résultat</Th></tr></thead>
+            <tbody>
+              {productPnl.rows.map((r) => (
+                <tr key={r.key}>
+                  <Td label="Produit"><a className="wk-link" href={r.href}>{r.label}</a></Td>
+                  <Td right label="Frais encaissés"><span className={signClass(r.fees)}>{signedUsd(r.fees)}</span></Td>
+                  <Td right hideSm label="Jeu / trading"><span className={signClass(r.trading)}>{signedUsd(r.trading)}</span></Td>
+                  <Td right hideSm label="Coûts versés"><span className={signClass(r.costs)}>{signedUsd(r.costs)}</span></Td>
+                  <Td right label="Résultat"><strong className={signClass(r.net)}>{signedUsd(r.net)}</strong></Td>
+                </tr>
+              ))}
+              <tr>
+                <Td label="Produit"><strong>Total</strong></Td>
+                <Td right hideSm>{" "}</Td><Td right hideSm>{" "}</Td><Td right hideSm>{" "}</Td>
+                <Td right label="Résultat"><strong className={signClass(productPnl.net)}>{signedUsd(productPnl.net)}</strong></Td>
+              </tr>
+            </tbody>
+          </TableWrap>
+        )}
+        {productPnl.unpriced.length > 0 && <p className="wk-hint" style={{ marginTop: 10 }}>Actifs sans cours valide, exclus des montants : {productPnl.unpriced.join(", ")}.</p>}
+      </Section>
     </div>
   );
 }
+
+const signClass = (v: number) => (v > 0.005 ? "wk-ok" : v < -0.005 ? "wk-bad" : "");
+const signedUsd = (v: number) => `${v > 0.005 ? "+" : v < -0.005 ? "−" : ""}${formatUsd(Math.abs(v))}`;
 
 function Kpi({ label, value, detail, href, tone, trend, trendLabel }: { label: string; value: string; detail?: string; href: string; tone?: "positive" | "negative"; trend?: Delta; trendLabel?: string }) {
   const showTrend = trend && trend.direction !== "na";
