@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, q, loadPriceRows } from "@/core/db/data";
+import { getSupabaseAdmin, q, fetchAll, loadPriceRows } from "@/core/db/data";
 import { valueUsd } from "@/core/valuation";
 import { PENDING_STATUSES, SUCCESS_STATUSES } from "@/modules/operations/transactions";
 
@@ -98,11 +98,15 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
         .select("asset_symbol, available_balance, staking_balance, pending_balance, total_deposited, total_withdrawn")
         .eq("user_id", userId)
     ),
-    q<TransactionRow>(
+    // PostgREST plafonne chaque réponse à 1000 lignes : sans pagination, un compte actif voyait ses
+    // dépôts/retraits tronqués (ici > 3000 transactions) et des totaux faux sans aucune erreur.
+    fetchAll<TransactionRow>((from, to) =>
       db
         .from("transactions")
         .select("asset_symbol, type, amount, fee, status, metadata")
         .eq("user_id", userId)
+        .order("id")
+        .range(from, to)
     ),
     loadPriceRows(),
   ]);

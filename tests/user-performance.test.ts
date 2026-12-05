@@ -11,6 +11,7 @@ let txs: any[] = [
 vi.mock("@/core/db/data", () => ({
   getSupabaseAdmin: () => ({ from: (t: string) => ({ select: () => ({ eq: () => (t === "user_balances" ? balances : Object.assign([...txs], { in: () => txs })) }) }) }),
   q: async (rows: any) => ({ rows }),
+  fetchAll: async () => ({ rows: txs }),
   loadPriceRows: async () => ({ rows: [{ asset_symbol: "USDT", price_usd: 1 }, { asset_symbol: "XAF", price_usd: 0.0017 }] }),
 }));
 
