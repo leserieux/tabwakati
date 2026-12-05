@@ -57,7 +57,10 @@ export default async function TodayPage() {
   // Couverture : custody réelle (on-chain + PawaPay), comme la page Solvabilité.
   const sol = await loadSolvencyLines(prices);
   const lines = [...sol.crypto, ...sol.mobile];
-  const cov = computeCoverage(lines.filter((l) => l.have !== null).map((l) => ({ asset: l.asset, owed: l.owe, held: l.have as number, price: l.priceUsd })));
+  const cov = computeCoverage(lines.filter((l) => l.have !== null).map((l) => ({ asset: l.asset, owed: l.owe, held: l.have as number, price: l.priceUsd, reserve: l.ownFunds })));
+  // Deuxième lecture de la couverture : en comptant aussi l'argent de la plateforme (frais, stock de swap financé) qui est dans les mêmes comptes.
+  const reserveKnown = !sol.reserveError && !sol.error;
+  const reserveGapUsd = reserveKnown ? Math.max(0, cov.missingWithReserveUsd - cov.missingUsd) : 0;
   const unreadable = lines.filter((l) => l.have === null).map((l) => l.asset);
   const coveragePct = sol.error || Number.isNaN(cov.coveragePct) ? null : cov.coveragePct;
 
@@ -114,6 +117,7 @@ export default async function TodayPage() {
   if (net30Delta.unusual && net30Delta.direction === "down") todo.push({ tone: "warn", text: `Le résultat des 30 derniers jours est en baisse de ${Math.round(Math.abs(net30Delta.pct ?? 0))} % par rapport aux 30 jours d'avant.`, href: "/dashboard/pnl" });
   if (coverageDelta.unusual && coverageDelta.direction === "down") todo.push({ tone: "warn", text: `La couverture du dû a perdu ${Math.abs(coverageDelta.pct ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} points en 7 jours.`, href: "/dashboard/assets" });
   if (cov.missingUsd > 0.01) todo.push({ tone: "bad", text: `Il manque environ ${formatUsd(cov.missingUsd)} pour couvrir ce que tu dois aux utilisateurs. Ouvre la liste des actifs pour voir lesquels approvisionner.`, href: "/dashboard/assets", usd: cov.missingUsd });
+  if (reserveGapUsd > 0.01) todo.push({ tone: "warn", text: `Pour couvrir aussi ton propre argent dans ces comptes (${formatUsd(cov.reserveUsd)} : frais encaissés et stock de swap financé), il manque ${formatUsd(cov.missingWithReserveUsd)} au total. Les utilisateurs passent d'abord.`, href: "/dashboard/assets", usd: cov.missingWithReserveUsd });
   if (sol.error) todo.push({ tone: "bad", text: `Couverture non calculable : ${sol.error}.`, href: "/dashboard/treasury" });
   if (unreadable.length) todo.push({ tone: "warn", text: `Solde réel illisible pour : ${unreadable.join(", ")} (exclus de la couverture).`, href: "/dashboard/treasury" });
   if (cov.unpriced.length) todo.push({ tone: "warn", text: `Sans prix valide : ${cov.unpriced.join(", ")}.`, href: "/dashboard/treasury" });
@@ -173,7 +177,7 @@ export default async function TodayPage() {
 
       <div className="wk-exchange-kpis" style={{ marginTop: 16 }}>
         <Kpi label="Fonds détenus" value={heldUsd === null ? "—" : formatCompactUsd(heldUsd)} detail="valeur réelle (on-chain + prestataire)" href="/dashboard/assets" />
-        <Kpi label="Couverture du dû" value={coveragePct === null ? "—" : formatPct(coveragePct)} detail={cov.missingUsd > 0.01 ? `manque ${formatUsd(cov.missingUsd)}` : "actif par actif"} href="/dashboard/assets" tone={coveragePct === null ? undefined : cov.missingUsd > 0.01 ? "negative" : "positive"} trend={coverageDelta} trendLabel="vs il y a 7 j" />
+        <Kpi label="Couverture du dû" value={coveragePct === null ? "—" : formatPct(coveragePct)} detail={(cov.missingUsd > 0.01 ? `manque ${formatUsd(cov.missingUsd)}` : "actif par actif") + (reserveKnown && reserveGapUsd > 0.01 && !Number.isNaN(cov.coverageWithReservePct) ? ` · avec ta réserve ${formatPct(cov.coverageWithReservePct)}` : "")} href="/dashboard/assets" tone={coveragePct === null ? undefined : cov.missingUsd > 0.01 ? "negative" : "positive"} trend={coverageDelta} trendLabel="vs il y a 7 j" />
         <Kpi label="Utilisateurs actifs (7 j)" value={`${formatCompactNumber(usersActive.count || 0)} / ${formatCompactNumber(usersTotal.count || 0)}`} detail={`${formatCompactNumber(usersNew.count || 0)} nouveaux sur 7 j`} href="/dashboard/users" trend={newUsersDelta} trendLabel="nouveaux vs 7 j précédents" />
         <Kpi label="Volume (7 j)" value={formatCompactUsd(volume7d)} detail="hors jeux" href="/dashboard/transactions" trend={volumeDelta} trendLabel="vs 7 j précédents" />
         <Kpi label="Résultat (30 j)" value={net30 === null ? "—" : formatCompactUsd(net30)} detail="net de la plateforme" href="/dashboard/pnl" tone={net30 === null ? undefined : net30 < -0.005 ? "negative" : "positive"} trend={net30Delta} trendLabel="vs 30 j précédents" />

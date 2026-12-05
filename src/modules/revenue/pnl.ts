@@ -5,8 +5,9 @@ import { EXCLUDED_FEE_TYPES } from "@/modules/metrics/rules";
 /**
  * Compte de résultat de la plateforme.
  *
- * Entrées : frais hors jeux, mises des joueurs.
- * Sorties : gains payés, récompenses de staking, bonus de parrainage, prêts score en défaut.
+ * Entrées : frais hors jeux, mises des joueurs, dettes de prêts score récupérées.
+ * Sorties : gains payés, récompenses de staking, bonus (parrainage et canal Telegram), prêts score en défaut.
+ * Hors résultat (simple information) : les ajustements manuels de solde faits par un admin, qui ne sont ni un gain ni une perte.
  * La marge des jeux (game_house_edge) n'est PAS comptée à part : elle fait déjà partie des mises (sinon double comptage).
  *
  * Valorisation au prix du jour (coût historique) quand il est connu : WAKATI via wakati_price_history, les autres actifs via
@@ -14,15 +15,16 @@ import { EXCLUDED_FEE_TYPES } from "@/modules/metrics/rules";
  * concernée est indiquée. Un actif sans cours valide est signalé, jamais compté à 0 en silence.
  */
 
-export type CatKey = "fees" | "game_bets" | "game_wins" | "staking" | "referral" | "defaults";
+export type CatKey = "fees" | "game_bets" | "game_wins" | "staking" | "referral" | "defaults" | "recovered";
 
 export const CATS: Record<CatKey, { label: string; sign: 1 | -1; hint: string }> = {
   fees: { label: "Frais (hors jeux)", sign: 1, hint: "Swap, retrait, prêts, achat WAKATI, frais futures (ouverture, périodiques, fermeture)" },
   game_bets: { label: "Mises des joueurs", sign: 1, hint: "Tout ce que les joueurs ont misé (y compris la part jackpot, 5 %). Futures : pertes de trading des joueurs (hors frais), à la clôture des positions" },
   game_wins: { label: "Gains payés aux joueurs", sign: -1, hint: "Inclut les gains des tours gratuits et du jackpot. Futures : gains de trading des joueurs (hors frais), à la clôture des positions" },
   staking: { label: "Récompenses de staking", sign: -1, hint: "Versées aux utilisateurs qui stakent" },
-  referral: { label: "Bonus de parrainage", sign: -1, hint: "Versés aux parrains" },
-  defaults: { label: "Prêts score en défaut", sign: -1, hint: "Montant non remboursé. Les prêts liquidés ne sont pas inclus." }
+  referral: { label: "Bonus (parrainage et canal)", sign: -1, hint: "Versés aux parrains et aux membres du canal Telegram" },
+  defaults: { label: "Prêts score en défaut", sign: -1, hint: "Montant non remboursé. Les prêts liquidés ne sont pas inclus." },
+  recovered: { label: "Dettes de prêts récupérées", sign: 1, hint: "Argent récupéré après un défaut : il vient en déduction des prêts en défaut" }
 };
 
 const TX_CAT: Record<string, CatKey> = {
@@ -30,7 +32,9 @@ const TX_CAT: Record<string, CatKey> = {
   game_win: "game_wins",
   staking_reward: "staking",
   referral_bonus: "referral",
-  score_loan_defaulted: "defaults"
+  channel_bonus: "referral",
+  score_loan_defaulted: "defaults",
+  score_loan_debt_recovered: "recovered"
 };
 
 const DAY = 86_400_000;
@@ -226,7 +230,7 @@ export function computeFlows(groups: PnlGroup[], valuer: Pick<Valuer, "priceAtEx
     const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - i, 1));
     const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
     const t = aggregate(flows, (f) => f.dayMs >= d.getTime() && f.dayMs < next);
-    months.push({ key: d.toISOString().slice(0, 7), fees: t.byCat.fees.usd, game: t.gameNet, costs: t.byCat.staking.usd + t.byCat.referral.usd + t.byCat.defaults.usd, net: t.net });
+    months.push({ key: d.toISOString().slice(0, 7), fees: t.byCat.fees.usd, game: t.gameNet, costs: t.byCat.staking.usd + t.byCat.referral.usd + t.byCat.defaults.usd + t.byCat.recovered.usd, net: t.net });
   }
 
   const since30 = between(now - 30 * DAY, null);
@@ -238,17 +242,22 @@ export async function loadPnl(periodDays: number, now = Date.now()): Promise<Pnl
   const db = getSupabaseAdmin();
   const horizon = new Date(now - 400 * DAY).toISOString();
 
-  const [flows, valuer, stake, wallets] = await Promise.all([
+  const cutsIso = pnlCuts(now, periodDays).map((t) => new Date(t).toISOString());
+  const [flows, extras, valuer, stake, wallets, adjust] = await Promise.all([
     // Flux regroupés par la base (catégorie × actif × jour × segment) : quelques centaines de lignes, jamais tout l'historique.
     // Futures : PNL de trading RÉALISÉ des positions clôturées ; la marge d'une position ouverte n'est pas un gain.
-    db.rpc("admin_pnl_aggregate", { p_cuts: pnlCuts(now, periodDays).map((t) => new Date(t).toISOString()), p_horizon: horizon, p_excluded_fee_types: [...EXCLUDED_FEE_TYPES] }),
+    db.rpc("admin_pnl_aggregate", { p_cuts: cutsIso, p_horizon: horizon, p_excluded_fee_types: [...EXCLUDED_FEE_TYPES] }),
+    // Flux ajoutés plus tard (bonus du canal Telegram, dettes de prêts récupérées) : fonction séparée, migration 20261206120000_admin_pnl_extras.sql.
+    db.rpc("admin_pnl_extras", { p_cuts: cutsIso, p_horizon: horizon }),
     loadValuer(),
     q<any>(db.from("admin_staking_overview").select("total_staked, apr").eq("asset_symbol", WAKATI)),
-    q<any>(db.from("treasury_wallets").select("asset_symbol, balance"))
+    q<any>(db.from("treasury_wallets").select("asset_symbol, balance")),
+    // Ajustements manuels de solde faits par un admin (30 derniers jours) : montrés à part, jamais dans le résultat.
+    q<any>(db.from("transactions").select("asset_symbol, amount").eq("type", "balance_adjustment").eq("status", "completed").gte("created_at", new Date(now - 30 * DAY).toISOString()))
   ]);
 
   const { prices, wakatiNow, wakatiPeak } = valuer;
-  const { current, previous, last30, months, wakatiNet30, unpriced, dayUsd, currentUsd } = computeFlows((flows.data ?? []) as PnlGroup[], valuer, now, periodDays);
+  const { current, previous, last30, months, wakatiNet30, unpriced, dayUsd, currentUsd } = computeFlows([...((flows.data ?? []) as PnlGroup[]), ...((extras.data ?? []) as PnlGroup[])], valuer, now, periodDays);
 
   // Trésorerie actuelle
   const treasury = wallets.rows.map((w) => {
@@ -286,7 +295,18 @@ export async function loadPnl(periodDays: number, now = Date.now()): Promise<Pnl
     if (drop >= 30) signals.push({ tone: "warn", title: `Le WAKATI est ${drop.toFixed(0)} % sous son pic récent`, detail: `Cours actuel ${wakatiNow.toFixed(5)} $ contre ${wakatiPeak.toFixed(5)} $ au plus haut des 31 derniers jours. Tous les montants en WAKATI valent moins en dollars : lisez aussi les montants natifs.` });
   }
 
-  if (current.byCat.defaults.count > 0) signals.push({ tone: "info", title: `${current.byCat.defaults.count} prêt(s) score en défaut sur la période`, detail: `Montant non remboursé : ${f(-current.byCat.defaults.usd)}. Les prêts liquidés ne sont pas dans ce total.` });
+  if (current.byCat.defaults.count > 0) signals.push({ tone: "info", title: `${current.byCat.defaults.count} prêt(s) score en défaut sur la période`, detail: `Montant non remboursé : ${f(-current.byCat.defaults.usd)}${current.byCat.recovered.usd > 0.005 ? `, dont ${f(current.byCat.recovered.usd)} déjà récupérés (comptés en déduction)` : ""}. Les prêts liquidés ne sont pas dans ce total.` });
+
+  // Ajustements manuels (crédits ou débits faits à la main par un admin) : hors résultat, mais jamais cachés.
+  const adjByAsset = new Map<string, number>();
+  for (const r of adjust.rows) adjByAsset.set(String(r.asset_symbol), (adjByAsset.get(String(r.asset_symbol)) ?? 0) + (Number(r.amount) || 0));
+  if (adjByAsset.size) {
+    const parts = [...adjByAsset.entries()].map(([asset, amount]) => {
+      const p = prices.get(asset);
+      return `${amount > 0 ? "+" : ""}${Math.round(amount).toLocaleString("fr-FR")} ${asset}${isValidPrice(p) ? ` (≈ ${f(amount * (p as number))})` : ""}`;
+    });
+    signals.push({ tone: "info", title: "Ajustements manuels de solde (hors résultat)", detail: `Sur 30 jours : ${parts.join(" ; ")}. Ce sont des crédits ou débits faits à la main par un admin : ni un gain ni une perte, donc non comptés dans le résultat. Le détail est dans Mouvements.` });
+  }
 
   const tw = treasury.find((w) => w.asset === WAKATI);
   const wakatiIn = wakatiNet30;
@@ -308,7 +328,7 @@ export async function loadPnl(periodDays: number, now = Date.now()): Promise<Pnl
         : `Chaque flux est valorisé au prix du jour quand il est connu (WAKATI depuis le 4 septembre 2026, autres actifs selon l'historique de prix), sinon au cours actuel. ${pct.toFixed(0)} % de la valeur des flux est au prix du jour, ${(100 - pct).toFixed(0)} % au cours actuel (estimation, surtout du WAKATI plus ancien).`;
     })(),
     valuation: { dayUsd, currentUsd, dayPct: dayUsd + currentUsd > 0 ? (dayUsd / (dayUsd + currentUsd)) * 100 : null },
-    error: [flows.error?.message, valuer.error, stake.error, wallets.error].filter(Boolean).join(" · ") || undefined,
+    error: [flows.error?.message, extras.error ? `bonus du canal et dettes récupérées non comptés : applique la migration 20261206120000_admin_pnl_extras.sql (${extras.error.message})` : null, valuer.error, stake.error, wallets.error, adjust.error].filter(Boolean).join(" · ") || undefined,
     truncated: false
   };
 }

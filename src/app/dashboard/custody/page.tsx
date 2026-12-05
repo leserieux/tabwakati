@@ -27,9 +27,9 @@ function money(amount: number, p: Pick<PlanLine, "asset" | "priceUsd">): string 
   return `${formatNumber(amount)} ${p.asset}${usd !== null ? ` (≈ ${formatUsd(usd)})` : ""}`;
 }
 
-/** Rappel quand une partie de l'argent prêt est réservée aux swaps (elle ne peut pas payer de retrait). */
+/** Rappel quand une partie de l'argent du compte est à la plateforme (elle peut payer des retraits, mais n'est pas de l'argent libre). */
 function swapNote(p: PlanLine): string {
-  return p.reservedForSwaps > EPS ? ` Attention : ${money(p.reservedForSwaps, p)} sont réservés aux swaps et ne peuvent pas servir à payer des retraits.` : "";
+  return p.ownFunds > EPS ? ` Rappel : ${money(p.ownFunds, p)} de ce compte appartiennent à la plateforme (frais encaissés, stock de swap financé).` : "";
 }
 
 /** Montant sans le prix en dollars (pour les listes où la valeur en $ ne ferait que charger la lecture). */
@@ -221,10 +221,10 @@ export default async function CustodyPage({
                         <dd>{formatNumber(p.onUsers)} {p.asset}</dd>
                       </div>
                     )}
-                    {p.reservedForSwaps > EPS && (
+                    {p.ownFunds > EPS && (
                       <div>
-                        <dt>{"dont réservé aux swaps"}</dt>
-                        <dd>{formatNumber(p.reservedForSwaps)} {p.asset}</dd>
+                        <dt>{"dont argent de la plateforme (frais, stock de swap financé)"}</dt>
+                        <dd>{formatNumber(p.ownFunds)} {p.asset}</dd>
                       </div>
                     )}
                     <div>
@@ -260,7 +260,7 @@ export default async function CustodyPage({
                       </li>
                       <li>{`Sur ${STATS_DAYS} jours : ${p.stat.withdrawals_count} retrait(s), le plus gros de ${qty(p.stat.max_single, p)}.`}</li>
                       <li>{`On prévient « à remplir » sous ${qty(p.low, p)} et « trop plein » au-dessus de ${qty(p.high, p)}.`}</li>
-                      {p.swapStock > EPS && <li>{`Le stock des swaps (${qty(p.swapStock, p)}) est mis de côté avant de compter : les swaps paient depuis le même portefeuille.`}</li>}
+                      {p.ownFunds > EPS && <li>{`« Disponible » = tout ce qu'il y a dans le portefeuille de retrait. Dedans, ${qty(p.ownFunds, p)} sont à la plateforme : ils ne sont pas comptés comme argent libre.`}</li>}
                     </ul>
                   </details>
 
@@ -274,7 +274,7 @@ export default async function CustodyPage({
                         {p.policy.invest_pct > 0 ? <> {" — tu acceptes d'en faire travailler "}<b>{formatPct(p.policy.invest_pct)}</b>{", soit "}<b>{money(p.canWork, p)}</b>{"."}</> : " — tu n'as pas encore choisi d'en faire travailler (réglages plus bas)."}
                       </>
                     ) : (
-                      `🌱 Argent libre : aucun. Tout ce que tu as sert à couvrir ce que tu dois${p.swapStock > EPS ? `, et ${money(p.swapStock, p)} sont réservés aux swaps` : ""}.`
+                      `🌱 Argent libre : aucun. Tout ce que tu as sert à couvrir ce que tu dois${p.ownFunds > EPS ? `, et ${money(p.ownFunds, p)} sont à la plateforme` : ""}.`
                     )}
                   </div>
                 </article>

@@ -71,17 +71,17 @@ export type NeedRule = "floor" | "biggest" | "peak";
 export interface PlanLine extends HoldingInput {
   policy: Policy;
   stat: WithdrawalStat;
-  swapStock: number; // stock interne des swaps (treasury_wallets) : les swaps paient depuis le même portefeuille
-  reservedForSwaps: number; // la part du portefeuille réservée aux swaps (jamais plus que ce qu'il contient)
-  withdrawable: number | null; // ce qui reste dans le portefeuille pour payer les retraits = portefeuille − réservé aux swaps
+  swapStock: number; // stock interne de la plateforme dans les écritures (treasury_wallets), financé ou non : gardé tel quel pour les relevés
+  ownFunds: number; // la part de ce stock qui est de l'argent RÉEL à la plateforme (frais encaissés, stock de swap financé) : elle se trouve dans le même compte que l'argent des utilisateurs
+  withdrawable: number | null; // prêt à partir = tout ce qu'il y a dans le portefeuille de retrait (chez PawaPay pour l'argent mobile) : un swap ne sort jamais d'argent de là
   need: { floor: number; biggest: number; peak: number; winner: NeedRule };
-  target: number; // ce qu'il faut pour payer les retraits (en plus du stock des swaps)
+  target: number; // ce qu'il faut avoir prêt dans le portefeuille de retrait pour payer les retraits
   low: number;
   high: number;
   state: PlanState;
   move: number; // > 0 : à ajouter (états refill/danger) ou à mettre au coffre (état excess)
   surplus: number | null; // détenu − dû
-  freeSurplus: number; // argent libre : surplus − stock des swaps − marge de sécurité
+  freeSurplus: number; // argent libre : surplus − argent de la plateforme (réserve financée) − marge de sécurité
   canWork: number; // la part de l'argent libre qu'on accepte de faire travailler
 }
 
@@ -90,7 +90,11 @@ export function toUsd(amount: number, price: number | null | undefined): number 
   return isValidPrice(price) ? amount * price : null;
 }
 
-export function computePlan(h: HoldingInput, policy: Policy, stat: WithdrawalStat, swapStock: number): PlanLine {
+/**
+ * @param swapStock stock interne dans les écritures (treasury_wallets), tel quel (relevés quotidiens).
+ * @param ownFunds  part de ce stock réellement financée (voir loadOwnFunds) : l'argent de la plateforme dans le compte.
+ */
+export function computePlan(h: HoldingInput, policy: Policy, stat: WithdrawalStat, swapStock: number, ownFunds = 0): PlanLine {
   // Ce qu'il faut garder prêt = le plus grand de trois besoins, sans jamais dépasser ce qu'on doit :
   //  1. le plancher choisi ;  2. le plus gros solde d'un seul utilisateur (le pire retrait unique) ;
   //  3. quelques jours de retraits de pointe (le pire jour des 90 derniers jours × le nombre de jours).
@@ -105,12 +109,12 @@ export function computePlan(h: HoldingInput, policy: Policy, stat: WithdrawalSta
 
   const surplus = h.have !== null ? h.have - h.owe : null;
   const safety = (h.owe * policy.safety_pct) / 100;
-  const freeSurplus = surplus !== null ? Math.max(0, surplus - swapStock - safety) : 0;
+  const freeSurplus = surplus !== null ? Math.max(0, surplus - ownFunds - safety) : 0;
   const canWork = (freeSurplus * policy.invest_pct) / 100;
 
-  // Les swaps paient depuis le même portefeuille : leur stock ne sert pas aux retraits (et ne doit jamais partir au coffre).
-  const reservedForSwaps = h.hot !== null ? Math.min(swapStock, h.hot) : swapStock;
-  const withdrawable = h.hot !== null ? h.hot - reservedForSwaps : null;
+  // Prêt à partir = ce qu'il y a dans le portefeuille de retrait (PawaPay pour l'argent mobile). Un swap n'est qu'une écriture
+  // en base : il ne sort jamais d'argent de ce portefeuille, donc rien n'y est « réservé » aux swaps.
+  const withdrawable = h.hot;
 
   let state: PlanState;
   let move = 0;
@@ -138,7 +142,7 @@ export function computePlan(h: HoldingInput, policy: Policy, stat: WithdrawalSta
     move = 0;
   }
 
-  return { ...h, policy, stat, swapStock, reservedForSwaps, withdrawable, need: { floor, biggest, peak, winner }, target, low, high, state, move, surplus, freeSurplus, canWork };
+  return { ...h, policy, stat, swapStock, ownFunds, withdrawable, need: { floor, biggest, peak, winner }, target, low, high, state, move, surplus, freeSurplus, canWork };
 }
 
 export type Verdict = "ok" | "warn" | "bad" | "unknown";

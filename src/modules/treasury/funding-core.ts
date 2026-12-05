@@ -104,7 +104,7 @@ export function computeFunding(plan: PlanLine, tops: number[], unlock7: number):
   } else urgency = "ok";
 
   if (unlock7 > EPS && (urgency === "now" || urgency === "soon" || urgency === "watch")) why.push(`${formatNumber(unlock7)} ${plan.asset} de staking bloqué arrivent à échéance dans 7 jours et pourront être retirés.`);
-  if (plan.reservedForSwaps > EPS) why.push(`${formatNumber(plan.reservedForSwaps)} ${plan.asset} du portefeuille sont réservés aux swaps : ils ne comptent pas pour les retraits.`);
+  if (plan.ownFunds > EPS) why.push(`${formatNumber(plan.ownFunds)} ${plan.asset} de ce compte sont à la plateforme (frais encaissés, stock de swap financé) : ils peuvent payer des retraits, mais ne comptent pas comme argent libre.`);
 
   // ── Action chiffrée ──
   const top5 = stress.find((c) => c.key === "top5") ?? stress[stress.length - 1];

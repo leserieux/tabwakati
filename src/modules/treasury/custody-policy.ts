@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/core/db/data";
 import { computeCoverage } from "@/core/valuation";
-import type { Line } from "@/modules/treasury/solvency";
+import { loadOwnFunds, type Line } from "@/modules/treasury/solvency";
 import {
   DEFAULT_POLICY,
   EMPTY_STAT,
@@ -53,7 +53,7 @@ export async function loadWithdrawalStats(): Promise<{ map: Map<string, Withdraw
   return { map, error: error ? error.message : null };
 }
 
-/** Stock interne des swaps (treasury_wallets) : jamais compté comme argent libre. */
+/** Stock interne de la plateforme dans les écritures (treasury_wallets), financé ou non. Sert aux relevés quotidiens. */
 export async function loadSwapStock(): Promise<Map<string, number>> {
   const { data } = await getSupabaseAdmin().from("treasury_wallets").select("asset_symbol, balance");
   const map = new Map<string, number>();
@@ -82,20 +82,22 @@ function toHolding(l: Line, kind: "crypto" | "mobile"): HoldingInput {
  */
 export async function buildPlans(sol: { crypto: Line[]; mobile: Line[] }): Promise<PlanLoad> {
   const holdings = [...sol.crypto.map((l) => toHolding(l, "crypto")), ...sol.mobile.map((l) => toHolding(l, "mobile"))];
-  const [pol, stats, swapStock] = await Promise.all([loadPolicies(), loadWithdrawalStats(), loadSwapStock()]);
+  const [pol, stats, swapStock, own] = await Promise.all([loadPolicies(), loadWithdrawalStats(), loadSwapStock(), loadOwnFunds()]);
 
   const plans = holdings.map((h) =>
     computePlan(
       h,
       pol.map.get(h.asset) ?? { asset_symbol: h.asset, ...DEFAULT_POLICY },
       stats.map.get(h.asset) ?? EMPTY_STAT,
-      swapStock.get(h.asset) ?? 0
+      swapStock.get(h.asset) ?? 0,
+      own.map.get(h.asset) ?? 0
     )
   );
 
   const problems: string[] = [];
   if (pol.error) problems.push(`réglages illisibles (${pol.error})`);
   if (stats.error) problems.push(`statistiques de retraits illisibles (${stats.error})`);
+  if (own.error) problems.push(`argent de la plateforme illisible (${own.error})`);
   const warning = problems.length
     ? `Certaines données n'ont pas pu être lues : ${problems.join(" ; ")}. Les calculs utilisent les valeurs par défaut. La migration 20261031_custody_policy.sql est-elle appliquée ?`
     : null;

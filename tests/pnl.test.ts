@@ -77,7 +77,7 @@ function referenceFlows(raw: RawEv[], valuer: ReturnType<typeof buildValuer>, no
     const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - i, 1));
     const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
     const t = aggregate(d.getTime(), next);
-    months.push({ key: d.toISOString().slice(0, 7), fees: t.byCat.fees.usd, game: t.gameNet, costs: t.byCat.staking.usd + t.byCat.referral.usd + t.byCat.defaults.usd, net: t.net });
+    months.push({ key: d.toISOString().slice(0, 7), fees: t.byCat.fees.usd, game: t.gameNet, costs: t.byCat.staking.usd + t.byCat.referral.usd + t.byCat.defaults.usd + t.byCat.recovered.usd, net: t.net });
   }
   return {
     current: aggregate(start, end),

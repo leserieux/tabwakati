@@ -21,6 +21,8 @@ export interface Line {
   label: string; // ex. "BNB (BSC)"
   have: number | null;
   owe: number;
+  /** Argent RÉEL de la plateforme dans le même compte (frais encaissés, stock de swap financé). Renseigné par loadSolvencyLines ; absent = inconnu. */
+  ownFunds?: number;
   note?: string; // ex. "dont 2 sur les adresses des utilisateurs"
   status: Status;
   priceUsd: number | null;
@@ -39,6 +41,26 @@ export interface Line {
 }
 
 // ─────────────────────────── Chargement des données ───────────────────────────
+
+/**
+ * Argent RÉEL de la plateforme dans ses comptes, par actif = stock interne (treasury_wallets) moins la part marquée « non financée »
+ * (treasury_unfunded, lignes non résolues : gains de la roue crédités sans argent derrière, écarts à qualifier…).
+ * C'est la même règle que la fonction SQL treasury_funded_balance. Ne lève jamais : l'erreur est renvoyée.
+ */
+export async function loadOwnFunds(): Promise<{ map: Map<string, number>; error: string | null }> {
+  const db = getSupabaseAdmin();
+  const map = new Map<string, number>();
+  const [w, u] = await Promise.all([
+    db.from("treasury_wallets").select("asset_symbol, balance"),
+    db.from("treasury_unfunded").select("asset_symbol, amount").is("resolved_at", null)
+  ]);
+  const error = w.error?.message ?? u.error?.message ?? null;
+  if (error) return { map, error };
+  const unfunded = new Map<string, number>();
+  for (const r of (u.data as any[]) || []) unfunded.set(r.asset_symbol, (unfunded.get(r.asset_symbol) ?? 0) + (Number(r.amount) || 0));
+  for (const r of (w.data as any[]) || []) map.set(r.asset_symbol, Math.max(0, (Number(r.balance) || 0) - (unfunded.get(r.asset_symbol) ?? 0)));
+  return { map, error: null };
+}
 
 export async function loadLiabilities(): Promise<Map<string, Liab>> {
   const { data, error } = await getSupabaseAdmin().rpc("get_asset_liabilities");
@@ -224,12 +246,14 @@ export function classifyMinor(l: Line): Line {
 }
 
 /** Charge toutes les lignes (crypto + argent mobile) avec leur statut. Ne lève jamais : l'erreur est renvoyée. */
-export async function loadSolvencyLines(prices: Map<string, number>): Promise<{ crypto: Line[]; mobile: Line[]; error: string | null }> {
+export async function loadSolvencyLines(prices: Map<string, number>): Promise<{ crypto: Line[]; mobile: Line[]; error: string | null; reserveError: string | null }> {
   try {
     const liab = await loadLiabilities();
-    const [c, m] = await Promise.all([loadCrypto(liab, prices), loadMobileMoney(liab, prices)]);
-    return { crypto: c.lines.map(classifyMinor), mobile: m.lines.map(classifyMinor), error: null };
+    const [c, m, own] = await Promise.all([loadCrypto(liab, prices), loadMobileMoney(liab, prices), loadOwnFunds()]);
+    // Sans la lecture de la réserve, on ne la devine pas : ownFunds reste absent et les pages n'affichent pas la couverture « avec réserve ».
+    const withOwn = (l: Line): Line => (own.error ? l : { ...l, ownFunds: own.map.get(l.asset) ?? 0 });
+    return { crypto: c.lines.map(withOwn).map(classifyMinor), mobile: m.lines.map(withOwn).map(classifyMinor), error: null, reserveError: own.error };
   } catch (e: any) {
-    return { crypto: [], mobile: [], error: e?.message || "Erreur de chargement" };
+    return { crypto: [], mobile: [], error: e?.message || "Erreur de chargement", reserveError: null };
   }
 }

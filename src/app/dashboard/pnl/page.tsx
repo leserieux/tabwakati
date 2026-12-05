@@ -26,7 +26,7 @@ export default async function PnlPage({ searchParams }: { searchParams: { p?: st
   const periodLabel = PERIODS.find((x) => x.value === period)!.label.toLowerCase();
   const delta = r.previous ? c.net - r.previous.net : null;
   const maxAbs = Math.max(...r.months.map((m) => Math.abs(m.net)), 0.0001);
-  const order: CatKey[] = ["fees", "game_bets", "game_wins", "staking", "referral", "defaults"];
+  const order: CatKey[] = ["fees", "game_bets", "game_wins", "staking", "referral", "defaults", "recovered"];
 
   return (
     <div>
