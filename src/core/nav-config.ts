@@ -4,149 +4,118 @@ import { canAccess } from "@/core/auth/page-access";
 
 type IconName = ComponentProps<typeof Icon>["name"];
 
-/** Compteur affiché à droite d'une entrée (calculé côté serveur : core/nav-badges.ts). */
+/** Compteur affiché à côté d'un onglet (calculé côté serveur : core/nav-badges.ts). */
 export type BadgeKey = "alerts" | "deposits";
-export type SectionKey = "overview" | "clients" | "treasury" | "movements" | "products" | "wakati" | "finance" | "system";
-
-export interface Tab { href: string; label: string; badge?: BadgeKey }
-export interface NavEntry { key: string; label: string; icon: IconName; href: string; section: SectionKey; badge?: BadgeKey; tabs?: Tab[] }
+export type SectionKey = "home" | "clients" | "movements" | "treasury" | "products" | "wakati" | "finance" | "system";
 
 /**
- * Nouveau menu (2026-12-03). Principe : un menu = des RUBRIQUES (titres de groupe) qui suivent le métier de l'admin,
- * des ENTRÉES (une page ou un groupe dépliable) et des sous-pages. Plus d'onglets en haut de page : tout est dans le menu.
- * Les URLs n'ont pas changé : seul leur rangement change. Règle : une page = une seule place dans le menu.
+ * Un onglet = une page. `keywords` ne s'affiche pas : il sert à la recherche de page (Ctrl+K), pour retrouver
+ * une page avec un ancien mot (« sweep », « balayage ») ou un synonyme. `exact` : l'onglet n'est actif que sur cette URL.
  */
-export const SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> = [
-  { key: "overview", label: "Aperçu" },
-  { key: "clients", label: "Clients" },
-  { key: "treasury", label: "Trésorerie" },
-  { key: "movements", label: "Mouvements" },
-  { key: "products", label: "Produits" },
-  { key: "wakati", label: "Token WAKATI" },
-  { key: "finance", label: "Finance" },
-  { key: "system", label: "Système" }
-];
-
-export const NAV: NavEntry[] = [
-  // Aperçu : ce qui demande une action maintenant
-  { key: "today", label: "Tableau de bord", icon: "grid", href: "/dashboard", section: "overview" },
-  { key: "queue", label: "À traiter", icon: "clock", href: "/dashboard/operations", section: "overview" },
-  { key: "alerts", label: "Alertes", icon: "alert", href: "/dashboard/alerts", section: "overview", badge: "alerts" },
-
-  // Clients
-  { key: "users", label: "Utilisateurs", icon: "users", href: "/dashboard/users", section: "clients" },
-  { key: "insights", label: "Analyses clients", icon: "activity", href: "/dashboard/analytics", section: "clients", tabs: [
-    { href: "/dashboard/analytics", label: "Croissance" },
-    { href: "/dashboard/analytics/cohortes", label: "Rétention & valeur" },
-    { href: "/dashboard/pnl/acquisition", label: "Acquisition" },
-    { href: "/dashboard/pnl/utilisateurs", label: "Rentabilité" }
-  ] },
-
-  // Trésorerie : l'argent détenu, actif par actif
-  { key: "assets", label: "Actifs", icon: "coin", href: "/dashboard/assets", section: "treasury" },
-  { key: "funding", label: "À approvisionner", icon: "droplet", href: "/dashboard/funding", section: "treasury" },
-  { key: "reserves", label: "Réserves", icon: "shield", href: "/dashboard/treasury", section: "treasury", tabs: [
-    { href: "/dashboard/treasury", label: "Couverture" },
-    { href: "/dashboard/custody", label: "Réserve de retrait" }
-  ] },
-  { key: "liquidity", label: "Liquidité des échanges", icon: "refresh", href: "/dashboard/liquidity", section: "treasury" },
-  { key: "staking-plan", label: "Plan staking", icon: "layers", href: "/dashboard/staking-plan", section: "treasury" },
-
-  // Mouvements : ce qui entre, ce qui sort, ce qui est bloqué
-  { key: "deposits", label: "Dépôts", icon: "check", href: "/dashboard/deposits", section: "movements", tabs: [
-    { href: "/dashboard/deposits", label: "À vérifier", badge: "deposits" },
-    { href: "/dashboard/sweep", label: "Collecte des dépôts" }
-  ] },
-  { key: "transactions", label: "Transactions", icon: "log", href: "/dashboard/transactions", section: "movements" },
-  { key: "tasks", label: "Tâches", icon: "check", href: "/dashboard/tasks", section: "movements" },
-
-  // Produits
-  { key: "futures", label: "Futures", icon: "price", href: "/dashboard/futures", section: "products" },
-  { key: "staking", label: "Staking", icon: "layers", href: "/dashboard/wakati/staking", section: "products" },
-  { key: "credit", label: "Prêts", icon: "percent", href: "/dashboard/credit", section: "products" },
-  { key: "games", label: "Jeux & roue", icon: "activity", href: "/dashboard/games", section: "products", tabs: [
-    { href: "/dashboard/games", label: "Jeux" },
-    { href: "/dashboard/pnl/roue", label: "Roue" }
-  ] },
-  { key: "p2p", label: "P2P", icon: "users", href: "/dashboard/p2p", section: "products" },
-  { key: "markets", label: "Marchés", icon: "price", href: "/dashboard/markets", section: "products" },
-
-  // Token WAKATI
-  { key: "wakati", label: "WAKATI", icon: "coin", href: "/dashboard/wakati", section: "wakati", tabs: [
-    { href: "/dashboard/wakati", label: "Tokenomics" },
-    { href: "/dashboard/wakati/prix", label: "Prix & réserve" },
-    { href: "/dashboard/wakati/offre", label: "Offre" },
-    { href: "/dashboard/wakati/ventes", label: "Ventes & caisse" },
-    { href: "/dashboard/wakati/burns", label: "Burns" },
-    { href: "/dashboard/wakati/detenteurs", label: "Détenteurs" }
-  ] },
-
-  // Finance
-  { key: "results", label: "Résultats", icon: "price", href: "/dashboard/pnl", section: "finance", tabs: [
-    { href: "/dashboard/pnl", label: "Résultat (P&L)" },
-    { href: "/dashboard/fees", label: "Frais" },
-    { href: "/dashboard/pnl/depots", label: "Revenus des dépôts" }
-  ] },
-
-  // Système
-  { key: "controls", label: "Contrôles", icon: "check", href: "/dashboard/controls", section: "system" },
-  { key: "security", label: "Sécurité", icon: "shield", href: "/dashboard/audit", section: "system", tabs: [
-    { href: "/dashboard/audit", label: "Journal d'audit" },
-    { href: "/dashboard/admins", label: "Administrateurs" },
-    { href: "/dashboard/approvals", label: "Validations" }
-  ] },
-  { key: "comms", label: "Communication", icon: "log", href: "/dashboard/notifications", section: "system", tabs: [
-    { href: "/dashboard/notifications", label: "Notifications" },
-    { href: "/dashboard/telegram", label: "Bot Telegram" },
-    { href: "/dashboard/app", label: "App mobile" }
-  ] },
-  { key: "settings", label: "Paramètres", icon: "gear", href: "/dashboard/settings", section: "system" }
-];
+export interface Tab { href: string; label: string; badge?: BadgeKey; keywords?: string; exact?: boolean }
+export interface Section { key: SectionKey; label: string; icon: IconName; tabs: readonly Tab[] }
 
 /**
- * Menu visible pour un rôle : les sous-pages non permises disparaissent ; une entrée sans aucune page permise disparaît ;
- * l'entrée pointe vers sa première page permise. (L'accès réel est refusé par le middleware, ceci n'est que l'affichage.)
+ * Menu (refonte du 4 décembre 2026). Deux niveaux seulement, jamais plus :
+ *   1. la barre latérale : une ligne par RUBRIQUE (8 au maximum) ;
+ *   2. les onglets en haut de la page : les pages de la rubrique (7 au maximum).
+ * Les URLs n'ont pas changé. Règle : une page = une seule place. Le test `tests/nav-config.test.ts` vérifie que
+ * chaque page du dashboard est atteignable par le menu et que ces limites sont respectées.
  */
-export function filterNav(role: string | null | undefined): NavEntry[] {
-  return NAV.flatMap((entry) => {
-    if (!entry.tabs) return canAccess(role, entry.href) ? [entry] : [];
-    const tabs = entry.tabs.filter((t) => canAccess(role, t.href));
-    return tabs.length > 0 ? [{ ...entry, href: tabs[0].href, tabs }] : [];
-  });
-}
-
-/** Menu filtré puis rangé par rubrique (une rubrique vide disparaît). */
-export function navSections(role: string | null | undefined): Array<{ key: SectionKey; label: string; entries: NavEntry[] }> {
-  const visible = filterNav(role);
-  return SECTIONS.map((s) => ({ ...s, entries: visible.filter((e) => e.section === s.key) })).filter((s) => s.entries.length > 0);
-}
+export const SECTIONS: readonly Section[] = [
+  { key: "home", label: "Accueil", icon: "grid", tabs: [
+    { href: "/dashboard", label: "État du jour", exact: true, keywords: "accueil tableau de bord resume aujourd'hui chiffres cles kpi" },
+    { href: "/dashboard/operations", label: "À traiter", keywords: "file d'attente operations retraits bloques en attente" },
+    { href: "/dashboard/approvals", label: "Validations", keywords: "approbations double validation demandes seconde personne" },
+    { href: "/dashboard/alerts", label: "Alertes", badge: "alerts", keywords: "anomalies incidents ecarts surveillance" },
+    { href: "/dashboard/tasks", label: "Tâches", keywords: "todo suivi support a faire" },
+    { href: "/dashboard/controls", label: "Contrôles", keywords: "sante coherence reconciliation verification integrite" }
+  ] },
+  { key: "clients", label: "Clients", icon: "users", tabs: [
+    { href: "/dashboard/users", label: "Utilisateurs", keywords: "clients comptes fiche recherche utilisateur" },
+    { href: "/dashboard/analytics", label: "Croissance", keywords: "inscriptions nouveaux utilisateurs actifs evolution" },
+    { href: "/dashboard/analytics/cohortes", label: "Rétention & valeur", keywords: "cohortes retention ltv valeur client fidelite" },
+    { href: "/dashboard/pnl/acquisition", label: "Acquisition", keywords: "parrainage cout d'acquisition cac origine" },
+    { href: "/dashboard/pnl/utilisateurs", label: "Rentabilité", keywords: "rentabilite par client marge gain par utilisateur" }
+  ] },
+  { key: "movements", label: "Mouvements", icon: "activity", tabs: [
+    { href: "/dashboard/deposits", label: "Dépôts", badge: "deposits", keywords: "depots a verifier bloques en attente credit" },
+    { href: "/dashboard/sweep", label: "Collecte des dépôts", keywords: "sweep balayage collecte gas adresses de depot regrouper" },
+    { href: "/dashboard/transactions", label: "Transactions", keywords: "historique mouvements retraits export operations" }
+  ] },
+  { key: "treasury", label: "Trésorerie", icon: "coin", tabs: [
+    { href: "/dashboard/treasury", label: "Couverture", keywords: "reserves solvabilite tresorerie couvert passif" },
+    { href: "/dashboard/assets", label: "Actifs", keywords: "btc eth usdt usdc bnb matic prix solde par actif" },
+    { href: "/dashboard/custody", label: "Réserve de retrait", keywords: "custody coffre froid hot wallet portefeuille retraits" },
+    { href: "/dashboard/funding", label: "À approvisionner", keywords: "financer manque recharger alimenter" },
+    { href: "/dashboard/liquidity", label: "Liquidité des échanges", keywords: "swap echanges convertir liquidite" },
+    { href: "/dashboard/staking-plan", label: "Plan staking", keywords: "recompenses staking reserve plan paiements" }
+  ] },
+  { key: "products", label: "Produits", icon: "layers", tabs: [
+    { href: "/dashboard/wakati/staking", label: "Staking", keywords: "pools stakes rendement blocage" },
+    { href: "/dashboard/credit", label: "Prêts", keywords: "credit loans liquidation collateral garantie score" },
+    { href: "/dashboard/futures", label: "Futures", keywords: "positions levier marge liquidation derives" },
+    { href: "/dashboard/games", label: "Jeux", keywords: "paris predictions casino mises" },
+    { href: "/dashboard/pnl/roue", label: "Roue", keywords: "spin loterie tours gratuits free spins" },
+    { href: "/dashboard/p2p", label: "P2P", keywords: "transferts entre utilisateurs envoi" },
+    { href: "/dashboard/markets", label: "Marchés", keywords: "cours prix marches paires" }
+  ] },
+  { key: "wakati", label: "Token WAKATI", icon: "price", tabs: [
+    { href: "/dashboard/wakati", label: "Tokenomics", exact: true, keywords: "token wakati repartition vue d'ensemble" },
+    { href: "/dashboard/wakati/prix", label: "Prix & réserve", keywords: "cours reserve wakati valorisation" },
+    { href: "/dashboard/wakati/offre", label: "Offre", keywords: "supply emission circulation total" },
+    { href: "/dashboard/wakati/ventes", label: "Ventes & caisse", keywords: "achats ventes wakati caisse" },
+    { href: "/dashboard/wakati/burns", label: "Burns", keywords: "bruler destruction burn" },
+    { href: "/dashboard/wakati/detenteurs", label: "Détenteurs", keywords: "holders baleines concentration" }
+  ] },
+  { key: "finance", label: "Finance", icon: "percent", tabs: [
+    { href: "/dashboard/pnl", label: "Résultat (P&L)", exact: true, keywords: "p&l pnl profit benefice revenus compte de resultat marge" },
+    { href: "/dashboard/fees", label: "Frais", keywords: "commissions frais prelevements" },
+    { href: "/dashboard/pnl/depots", label: "Revenus des dépôts", keywords: "marge depots revenus conversion" }
+  ] },
+  { key: "system", label: "Système", icon: "gear", tabs: [
+    { href: "/dashboard/audit", label: "Journal d'audit", keywords: "audit historique actions admin qui a fait" },
+    { href: "/dashboard/admins", label: "Administrateurs", keywords: "equipe comptes admin roles acces sessions" },
+    { href: "/dashboard/notifications", label: "Notifications", keywords: "push messages envoyer annonce" },
+    { href: "/dashboard/telegram", label: "Bot Telegram", keywords: "telegram bot liaison" },
+    { href: "/dashboard/app", label: "App mobile", keywords: "application version maintenance" },
+    { href: "/dashboard/settings", label: "Paramètres", keywords: "reglages configuration actifs pays frais limites" }
+  ] }
+];
 
 export function matches(pathname: string, href: string, exact = false): boolean {
   return pathname === href || (!exact && pathname.startsWith(`${href}/`));
 }
 
 /**
- * Entrée et sous-page actives pour une URL : le href le plus long qui correspond gagne, toutes entrées confondues
- * (ex. /dashboard/wakati/staking appartient à « Staking », pas à « WAKATI » ; /dashboard/pnl/acquisition à « Analyses clients »).
+ * Rubrique et onglet actifs pour une URL : le href le plus long qui correspond gagne, toutes rubriques confondues
+ * (ex. /dashboard/wakati/staking appartient à « Produits › Staking », pas à « Token WAKATI »).
+ * Une page absente du menu (forbidden…) n'a ni rubrique ni onglet.
  */
-export function resolveNav(pathname: string): { entry: NavEntry | null; tab: string | null } {
-  if (pathname === "/dashboard" || pathname === "/dashboard/activity") return { entry: NAV[0], tab: null };
-  let best: { entry: NavEntry; href: string } | null = null;
-  for (const entry of NAV) {
-    if (entry.key === "today") continue;
-    for (const t of entry.tabs ?? [{ href: entry.href, label: entry.label }]) {
-      if (matches(pathname, t.href) && (!best || t.href.length > best.href.length)) best = { entry, href: t.href };
+export function resolveNav(pathname: string): { section: Section | null; tab: Tab | null } {
+  if (pathname === "/dashboard/activity") pathname = "/dashboard"; // ancienne page, redirigée vers l'accueil
+  let best: { section: Section; tab: Tab } | null = null;
+  for (const section of SECTIONS) {
+    for (const tab of section.tabs) {
+      if (matches(pathname, tab.href, tab.exact) && (!best || tab.href.length > best.tab.href.length)) best = { section, tab };
     }
   }
-  return best ? { entry: best.entry, tab: best.href } : { entry: null, tab: null };
+  return best ?? { section: null, tab: null };
 }
 
-export function isEntryActive(pathname: string, entry: NavEntry): boolean {
-  return resolveNav(pathname).entry?.key === entry.key;
+/**
+ * Menu visible pour un rôle : les onglets non permis disparaissent, une rubrique sans aucun onglet permis disparaît.
+ * (L'accès réel est refusé par le middleware ; ceci n'est que l'affichage.)
+ */
+export function filterNav(role: string | null | undefined): Section[] {
+  return SECTIONS.flatMap((section) => {
+    const tabs = section.tabs.filter((t) => canAccess(role, t.href));
+    return tabs.length > 0 ? [{ ...section, tabs }] : [];
+  });
 }
 
-/** Pour les sous-pages d'une entrée, le plus long href correspondant gagne. */
-export function activeTab(pathname: string, tabs: Tab[]): string | null {
-  const hit = tabs.filter((t) => matches(pathname, t.href)).sort((a, b) => b.href.length - a.href.length)[0];
-  return hit ? hit.href : null;
+/** Toutes les pages visibles pour un rôle, à plat : alimente la recherche de page (Ctrl+K). */
+export interface PageEntry { href: string; label: string; section: string; keywords: string }
+export function pageIndex(role: string | null | undefined): PageEntry[] {
+  return filterNav(role).flatMap((s) => s.tabs.map((t) => ({ href: t.href, label: t.label, section: s.label, keywords: t.keywords ?? "" })));
 }
