@@ -146,11 +146,13 @@ export default async function UserDetailPage({ params, searchParams }: { params:
   const riskLevel = (riskScore?.level || "normal").toLowerCase();
   const riskTone = riskLevel === "critical" ? "bad" : riskLevel === "high" ? "warn" : riskLevel === "watch" ? "warn" : "ok";
 
-  const totalDeposits = performance.rows.reduce((sum, row) => sum + Number(row.deposited || 0), 0);
-  const totalWithdrawn = performance.rows.reduce((sum, row) => sum + Number(row.withdrawn || 0), 0);
-  const totalNetVariation = performance.rows.reduce((sum, row) => sum + Number(row.variation || 0), 0);
-  const totalRewards = performance.rows.reduce((sum, row) => sum + Number(row.rewards || 0), 0);
-  const totalFees = performance.rows.reduce((sum, row) => sum + Number(row.fees || 0), 0);
+  // Totaux multi-actifs : toujours en USD (jamais d'addition de quantités d'actifs différents).
+  const totalDeposits = performance.rows.reduce((sum, row) => sum + (row.depositedUsd ?? 0), 0);
+  const totalWithdrawn = performance.rows.reduce((sum, row) => sum + (row.withdrawnUsd ?? 0), 0);
+  const totalNetVariation = performance.rows.reduce((sum, row) => sum + (row.variationUsd ?? 0), 0);
+  const unpricedAssets = performance.rows.filter((row) => row.priceUsd === null).map((row) => row.asset);
+  const totalRewards = performance.rows.reduce((sum, row) => sum + (row.priceUsd === null ? 0 : Number(row.rewards || 0) * row.priceUsd), 0);
+  const totalFees = performance.rows.reduce((sum, row) => sum + (row.priceUsd === null ? 0 : Number(row.fees || 0) * row.priceUsd), 0);
   const decision = buildUserDecisionSummary(windows.rows, { score: riskScore?.score ?? null, level: riskScore?.level ?? null }, kyc.rows[0]?.verification_status ?? null);
 
   const visibleTx = selectedAsset ? transactions.rows.filter((row) => row.asset_symbol === selectedAsset) : transactions.rows;
@@ -168,9 +170,9 @@ export default async function UserDetailPage({ params, searchParams }: { params:
 
       <div className="wk-strip" style={{ marginBottom: 18 }}>
         <StatCard label="Valeur totale" value={formatUsd(totalUsd)} sub="USD" />
-        <StatCard label="Dépôts" value={formatToken(totalDeposits)} sub="Total enregistré" />
-        <StatCard label="Retraits" value={formatToken(totalWithdrawn)} sub="Total sorti" />
-        <StatCard label="Variation nette" value={formatToken(totalNetVariation)} sub="Flux + solde" />
+        <StatCard label="Dépôts" value={formatUsd(totalDeposits)} sub={unpricedAssets.length ? `USD · hors ${unpricedAssets.join(", ")} (non valorisé)` : "USD · total enregistré"} />
+        <StatCard label="Retraits" value={formatUsd(totalWithdrawn)} sub="USD · total sorti" />
+        <StatCard label="Variation nette" value={formatUsd(totalNetVariation)} sub="USD · solde + retraits − dépôts" />
         <StatCard label="Risque" value={riskScore ? `${riskScore.score ?? 0}/100` : "—"} sub={riskScore?.level || "normal"} tone={riskTone} />
       </div>
 
@@ -312,11 +314,11 @@ export default async function UserDetailPage({ params, searchParams }: { params:
       <Section title="Synthèse de flux" hint="Agrégat des entrées, sorties, rewards et frais par utilisateur.">
         <div className="wk-grid-2">
           <div className="wk-panel">
-            <p><strong>Dépot total :</strong> {formatToken(totalDeposits)}</p>
-            <p><strong>Retrait total :</strong> {formatToken(totalWithdrawn)}</p>
-            <p><strong>Variation nette :</strong> {formatToken(totalNetVariation)}</p>
-            <p><strong>Rewards / cashback / bonus :</strong> {formatToken(totalRewards)}</p>
-            <p><strong>Frais :</strong> {formatToken(totalFees)}</p>
+            <p><strong>Dépôt total :</strong> {formatUsd(totalDeposits)}</p>
+            <p><strong>Retrait total :</strong> {formatUsd(totalWithdrawn)}</p>
+            <p><strong>Variation nette :</strong> {formatUsd(totalNetVariation)}</p>
+            <p><strong>Rewards / cashback / bonus :</strong> {formatUsd(totalRewards)}</p>
+            <p><strong>Frais :</strong> {formatUsd(totalFees)}</p>
             <p><strong>Valeur totale USD :</strong> {formatUsd(totalUsd)}</p>
           </div>
           <div className="wk-panel">

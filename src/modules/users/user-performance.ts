@@ -1,4 +1,5 @@
 import { getSupabaseAdmin, q, loadPriceRows } from "@/core/db/data";
+import { valueUsd } from "@/core/valuation";
 import { SUCCESS_STATUSES } from "@/modules/operations/transactions";
 
 export type UserPerformanceRow = {
@@ -19,6 +20,8 @@ export type UserPerformanceRow = {
   priceUsd: number | null;
   currentValueUsd: number | null;
   variationUsd: number | null;
+  depositedUsd: number | null;
+  withdrawnUsd: number | null;
 };
 
 type BalanceRow = {
@@ -120,16 +123,28 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
       priceUsd: priceOf.get(asset) ?? null,
       currentValueUsd: null,
       variationUsd: null,
+      depositedUsd: null,
+      withdrawnUsd: null,
     };
     map.set(asset, row);
     return row;
   };
 
+  // Source de vérité des dépôts/retraits : les compteurs de user_balances.
+  // Les transactions ne servent qu'au comptage et de repli si le compteur est vide
+  // (sinon chaque dépôt était compté deux fois : compteur + transaction).
+  const counterDeposited = new Map<string, number>();
+  const counterWithdrawn = new Map<string, number>();
+  const txDeposited = new Map<string, number>();
+  const txWithdrawn = new Map<string, number>();
+  const bump = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+
   for (const balance of balances.rows) {
-    const row = get(String(balance.asset_symbol));
+    const asset = String(balance.asset_symbol);
+    const row = get(asset);
     row.current += Number(balance.available_balance || 0) + Number(balance.staking_balance || 0) + Number(balance.pending_balance || 0);
-    row.deposited += Number(balance.total_deposited || 0);
-    row.withdrawn += Number(balance.total_withdrawn || 0);
+    bump(counterDeposited, asset, Number(balance.total_deposited || 0));
+    bump(counterWithdrawn, asset, Number(balance.total_withdrawn || 0));
   }
 
   for (const transaction of transactions.rows) {
@@ -139,11 +154,11 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
     const row = get(String(transaction.asset_symbol));
 
     if (type === "deposit") {
-      row.deposited += amount;
+      bump(txDeposited, row.asset, amount);
       row.depositsCount += 1;
     }
     if (type === "withdrawal") {
-      row.withdrawn += amount;
+      bump(txWithdrawn, row.asset, amount);
       row.withdrawalsCount += 1;
     }
 
@@ -167,10 +182,16 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
   }
 
   for (const row of map.values()) {
+    const cd = counterDeposited.get(row.asset) ?? 0;
+    const cw = counterWithdrawn.get(row.asset) ?? 0;
+    row.deposited = cd > 0 ? cd : txDeposited.get(row.asset) ?? 0;
+    row.withdrawn = cw > 0 ? cw : txWithdrawn.get(row.asset) ?? 0;
     row.netFlow = row.deposited - row.withdrawn;
     row.variation = row.current + row.withdrawn - row.deposited;
-    row.currentValueUsd = row.priceUsd === null ? null : row.current * row.priceUsd;
-    row.variationUsd = row.priceUsd === null ? null : row.variation * row.priceUsd;
+    row.currentValueUsd = valueUsd(row.current, row.priceUsd);
+    row.variationUsd = valueUsd(row.variation, row.priceUsd);
+    row.depositedUsd = valueUsd(row.deposited, row.priceUsd);
+    row.withdrawnUsd = valueUsd(row.withdrawn, row.priceUsd);
   }
 
   const rows = [...map.values()]
