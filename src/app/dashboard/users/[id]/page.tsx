@@ -150,6 +150,7 @@ export default async function UserDetailPage({ params, searchParams }: { params:
   const totalDeposits = performance.rows.reduce((sum, row) => sum + (row.depositedUsd ?? 0), 0);
   const totalWithdrawn = performance.rows.reduce((sum, row) => sum + (row.withdrawnUsd ?? 0), 0);
   const totalNetVariation = performance.rows.reduce((sum, row) => sum + (row.variationUsd ?? 0), 0);
+  const totalWithdrawnPending = performance.rows.reduce((sum, row) => sum + (row.withdrawnPendingUsd ?? 0), 0);
   const unpricedAssets = performance.rows.filter((row) => row.priceUsd === null).map((row) => row.asset);
   const totalRewards = performance.rows.reduce((sum, row) => sum + (row.priceUsd === null ? 0 : Number(row.rewards || 0) * row.priceUsd), 0);
   const totalFees = performance.rows.reduce((sum, row) => sum + (row.priceUsd === null ? 0 : Number(row.fees || 0) * row.priceUsd), 0);
@@ -171,7 +172,7 @@ export default async function UserDetailPage({ params, searchParams }: { params:
       <div className="wk-strip" style={{ marginBottom: 18 }}>
         <StatCard label="Valeur totale" value={formatUsd(totalUsd)} sub="USD" />
         <StatCard label="Dépôts" value={formatUsd(totalDeposits)} sub={unpricedAssets.length ? `USD · hors ${unpricedAssets.join(", ")} (non valorisé)` : "USD · total enregistré"} />
-        <StatCard label="Retraits" value={formatUsd(totalWithdrawn)} sub="USD · total sorti" />
+        <StatCard label="Retraits" value={formatUsd(totalWithdrawn)} sub={totalWithdrawnPending > 0 ? `USD · total sorti · + ${formatUsd(totalWithdrawnPending)} en attente` : "USD · total sorti"} />
         <StatCard label="Variation nette" value={formatUsd(totalNetVariation)} sub="USD · solde + retraits − dépôts" />
         <StatCard label="Risque" value={riskScore ? `${riskScore.score ?? 0}/100` : "—"} sub={riskScore?.level || "normal"} tone={riskTone} />
       </div>

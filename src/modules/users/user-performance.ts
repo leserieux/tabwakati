@@ -1,6 +1,6 @@
 import { getSupabaseAdmin, q, loadPriceRows } from "@/core/db/data";
 import { valueUsd } from "@/core/valuation";
-import { SUCCESS_STATUSES } from "@/modules/operations/transactions";
+import { PENDING_STATUSES, SUCCESS_STATUSES } from "@/modules/operations/transactions";
 
 export type UserPerformanceRow = {
   asset: string;
@@ -22,6 +22,9 @@ export type UserPerformanceRow = {
   variationUsd: number | null;
   depositedUsd: number | null;
   withdrawnUsd: number | null;
+  /** Retraits demandés mais pas encore terminés (en attente / en cours), en quantité et en USD. */
+  withdrawalsPending: number;
+  withdrawnPendingUsd: number | null;
 };
 
 type BalanceRow = {
@@ -71,6 +74,12 @@ const OUTFLOWS = new Set([
   "staking",
 ]);
 
+/** Types de transaction qui sont des retraits d'utilisateur (les retraits admin du grand livre trésorerie n'en font pas partie). */
+const WITHDRAWAL_TYPES = new Set(["withdrawal", "withdraw"]);
+/** Un retrait dans un de ces statuts n'a pas fait sortir d'argent : il ne compte pas. */
+const NOT_SENT_STATUSES = new Set(["failed", "cancelled", "canceled", "rejected", "refunded", "expired", "reversed"]);
+const PENDING_SET = new Set(PENDING_STATUSES);
+
 const TRANSFER_TYPES = new Set(["transfer", "internal_transfer", "p2p_transfer", "transfer_in", "transfer_out"]);
 const SWAP_IN_TYPES = new Set(["swap_in", "swap_credit"]);
 const SWAP_OUT_TYPES = new Set(["swap_out", "swap_debit"]);
@@ -94,7 +103,6 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
         .from("transactions")
         .select("asset_symbol, type, amount, fee, status, metadata")
         .eq("user_id", userId)
-        .in("status", SUCCESS_STATUSES)
     ),
     loadPriceRows(),
   ]);
@@ -125,6 +133,8 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
       variationUsd: null,
       depositedUsd: null,
       withdrawnUsd: null,
+      withdrawalsPending: 0,
+      withdrawnPendingUsd: null,
     };
     map.set(asset, row);
     return row;
@@ -149,17 +159,31 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
 
   for (const transaction of transactions.rows) {
     const type = String(transaction.type || "");
+    const status = String(transaction.status || "").toLowerCase();
     const amount = Number(transaction.amount || 0);
     const fee = Number(transaction.fee || 0);
     const row = get(String(transaction.asset_symbol));
 
+    // Retraits : on ne se limite pas à une liste blanche de statuts (un retrait « confirmed », « sent »,
+    // « paid »… était ignoré) ; on exclut seulement ceux qui n'ont pas abouti. Les retraits en attente
+    // sont comptés à part, ils ne sont pas encore sortis.
+    if (WITHDRAWAL_TYPES.has(type)) {
+      if (NOT_SENT_STATUSES.has(status)) continue;
+      if (PENDING_SET.has(status)) {
+        row.withdrawalsPending += amount;
+        continue;
+      }
+      bump(txWithdrawn, row.asset, amount);
+      row.withdrawalsCount += 1;
+      continue;
+    }
+
+    // Tout le reste : uniquement les transactions réussies, comme avant.
+    if (!SUCCESS_STATUSES.includes(status)) continue;
+
     if (type === "deposit") {
       bump(txDeposited, row.asset, amount);
       row.depositsCount += 1;
-    }
-    if (type === "withdrawal") {
-      bump(txWithdrawn, row.asset, amount);
-      row.withdrawalsCount += 1;
     }
 
     if (INFLOWS.has(type)) row.rewards += amount;
@@ -184,18 +208,21 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
   for (const row of map.values()) {
     const cd = counterDeposited.get(row.asset) ?? 0;
     const cw = counterWithdrawn.get(row.asset) ?? 0;
-    row.deposited = cd > 0 ? cd : txDeposited.get(row.asset) ?? 0;
-    row.withdrawn = cw > 0 ? cw : txWithdrawn.get(row.asset) ?? 0;
+    // Compteur et transactions sont chacun une borne basse du vrai total (l'un ou l'autre peut manquer
+    // une opération) : on prend le plus grand, sans jamais les additionner.
+    row.deposited = Math.max(cd, txDeposited.get(row.asset) ?? 0);
+    row.withdrawn = Math.max(cw, txWithdrawn.get(row.asset) ?? 0);
     row.netFlow = row.deposited - row.withdrawn;
     row.variation = row.current + row.withdrawn - row.deposited;
     row.currentValueUsd = valueUsd(row.current, row.priceUsd);
     row.variationUsd = valueUsd(row.variation, row.priceUsd);
     row.depositedUsd = valueUsd(row.deposited, row.priceUsd);
     row.withdrawnUsd = valueUsd(row.withdrawn, row.priceUsd);
+    row.withdrawnPendingUsd = valueUsd(row.withdrawalsPending, row.priceUsd);
   }
 
   const rows = [...map.values()]
-    .filter((row) => row.current !== 0 || row.deposited !== 0 || row.withdrawn !== 0)
+    .filter((row) => row.current !== 0 || row.deposited !== 0 || row.withdrawn !== 0 || row.withdrawalsPending !== 0)
     .sort((a, b) => a.asset.localeCompare(b.asset));
   const error = [balances.error, transactions.error, prices.error].filter(Boolean).join(" · ") || undefined;
   return { rows, error };
