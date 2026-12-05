@@ -1,10 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { NAV } from "@/core/nav-config";
-import { filterNav } from "@/core/nav-config";
+import { SECTIONS, filterNav } from "@/core/nav-config";
 import { canAccess, hasExplicitRule, requiredPermission, DEFAULT_PERMISSION } from "@/core/auth/page-access";
 
 const ALL_ROLES = ["super_admin", "admin", "finance", "support", "risk", "viewer"];
-const allHrefs = [...NAV.map((e) => e.href), ...NAV.flatMap((e) => (e.tabs ?? []).map((t) => t.href))];
+const allHrefs = SECTIONS.flatMap((s) => s.tabs.map((t) => t.href));
 
 describe("matrice page × permission", () => {
   it("chaque page du menu a une règle explicite (aucune ne tombe sur le refus par défaut)", () => {
@@ -77,22 +76,19 @@ describe("matrice page × permission", () => {
 });
 
 describe("menu filtré par rôle", () => {
-  it("le support ne voit aucune entrée d'argent, et chaque entrée pointe vers un onglet qu'il peut ouvrir", () => {
-    const keys = filterNav("support").map((e) => e.key);
-    expect(keys).not.toContain("money");
-    expect(keys).not.toContain("revenue");
-    expect(keys).not.toContain("products");
-    expect(keys).not.toContain("wakati");
-    for (const e of filterNav("support")) expect(canAccess("support", e.href), e.href).toBe(true);
+  it("le support ne voit aucune rubrique d'argent, et chaque onglet visible est ouvrable", () => {
+    const keys = filterNav("support").map((s) => s.key);
+    for (const k of ["treasury", "products", "wakati", "finance"]) expect(keys).not.toContain(k);
+    for (const s of filterNav("support")) for (const t of s.tabs) expect(canAccess("support", t.href), t.href).toBe(true);
   });
 
   it("le super-admin voit tout le menu", () => {
-    expect(filterNav("super_admin").map((e) => e.key)).toEqual(NAV.map((e) => e.key));
+    expect(filterNav("super_admin").map((s) => s.key)).toEqual(SECTIONS.map((s) => s.key));
   });
 
   it("aucun rôle ne voit un onglet qu'il ne peut pas ouvrir", () => {
     for (const role of ALL_ROLES) {
-      for (const e of filterNav(role)) for (const t of e.tabs ?? []) expect(canAccess(role, t.href), `${role} ${t.href}`).toBe(true);
+      for (const s of filterNav(role)) for (const t of s.tabs) expect(canAccess(role, t.href), `${role} ${t.href}`).toBe(true);
     }
   });
 });

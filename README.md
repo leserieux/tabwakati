@@ -6,8 +6,9 @@ Console d'administration de Wakati (Next.js + Supabase), réservée à l'équipe
 | État de la base de code | Valeur |
 |---|---|
 | Fichiers `src/` | 157, dont **0 fichier mort** (vérifié par analyse des imports) |
-| Pages (ancienne console `/dashboard/*`) | 48, à remplacer par 7 rubriques |
-| Typecheck · Tests · Build | 0 erreur · 17 fichiers / 179 tests · build de production OK |
+| Navigation | **Refaite** : 8 rubriques, 42 onglets, recherche de page `Ctrl+K` (voir [section 2](#2-navigation)) |
+| Pages (console `/dashboard/*`) | 48, à reconstruire rubrique par rubrique |
+| Typecheck · Tests · Build | 0 erreur · 18 fichiers / 195 tests · build de production OK |
 | Dépendances | 4 en production, 5 de développement |
 
 > **Règle d'or de la refonte : la base de données d'abord.** Aucun nouvel écran ne s'écrit tant que les fonctions SQL dont il dépend ne sont pas solides (voir la [roadmap](#7-roadmap)).
@@ -17,34 +18,39 @@ Console d'administration de Wakati (Next.js + Supabase), réservée à l'équipe
 ## 1. Principes
 
 1. **La base de données est le contrat.** La nouvelle console n'appelle que des fonctions `admin_*` / `fn_admin_*`. Elle ne lit ni n'écrit aucune table directement. Une action = une fonction SQL qui fait la validation, l'effet **et** l'écriture dans le journal d'audit, dans la même transaction.
-2. **Simple à parcourir.** 7 rubriques, tout à 2 clics, une page = une question ou une tâche.
+2. **Simple à parcourir.** 8 rubriques, deux niveaux seulement, tout à 2 clics (ou une recherche `Ctrl+K`), une page = une question ou une tâche.
 3. **L'argent demande deux personnes.** Pour les opérations d'argent, la base elle-même refuse d'agir sans une approbation valide : ce n'est plus une option du code de l'app.
 4. **Un chiffre, une source.** Un chiffre indisponible s'affiche « non disponible », jamais `0` (règles dans [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
 5. **Rien n'est appliqué en production sans relecture.** Chaque migration est écrite dans un fichier, relue, puis appliquée avec accord explicite.
 
-## 2. Navigation cible
+## 2. Navigation
 
-Un menu latéral de **7 entrées, sans sous-menu**. Les sous-pages sont des onglets dans la page (5 au maximum). Une recherche globale (`Ctrl/Cmd + K`) trouve un client, une transaction ou une page.
+Refaite le 4 décembre 2026. **Deux niveaux, jamais plus** : une barre latérale de 8 lignes (une par rubrique, sans sous-menu) et, en haut de chaque page, les onglets de la rubrique (7 au maximum). La recherche de page (`Ctrl/Cmd + K`, ou le bouton « Rechercher… ») atteint n'importe laquelle des 42 pages en quelques lettres, y compris avec un ancien mot (« sweep », « balayage », « custody »).
 
-| # | Rubrique | Question à laquelle elle répond | Onglets | Remplace (pages actuelles) |
-|---|---|---|---|---|
-| 1 | **Accueil** | Qu'est-ce qui demande mon attention maintenant ? | À traiter · Alertes · État du jour | `/dashboard`, `operations`, `alerts`, `tasks` |
-| 2 | **Clients** | Qui sont mes clients, et comment va celui-ci ? | Liste et fiche 360° · Croissance · Rétention et valeur | `users`, `users/[id]`, `analytics`, `analytics/cohortes`, `pnl/acquisition`, `pnl/utilisateurs` |
-| 3 | **Argent** | Qu'est-ce qui rentre, qu'est-ce qui sort, suis-je couvert ? | Dépôts · Retraits · Transactions · Trésorerie | `deposits`, `sweep`, `transactions`, `treasury`, `custody`, `funding`, `liquidity`, `assets`, `assets/[symbol]`, `staking-plan` |
-| 4 | **Produits** | Comment se portent staking, prêts, futures, jeux ? | Staking · Prêts · Futures · Jeux et roue · P2P et marchés | `wakati/staking`, `credit`, `futures`, `games`, `pnl/roue`, `p2p`, `markets` |
-| 5 | **WAKATI** | Où en est le token ? | Vue d'ensemble (prix, réserve, offre) · Ventes · Burns · Détenteurs | `wakati`, `wakati/prix`, `wakati/offre`, `wakati/ventes`, `wakati/burns`, `wakati/detenteurs` |
-| 6 | **Finance** | Combien je gagne ? | Résultat · Frais · Revenus des dépôts | `pnl`, `fees`, `pnl/depots` |
-| 7 | **Système** | Qui peut quoi, qui a fait quoi, tout va-t-il bien ? | Validations · Journal d'audit · Équipe · Contrôles · Communication · Paramètres | `approvals`, `audit`, `admins`, `controls`, `notifications`, `telegram`, `app`, `settings` |
+| # | Rubrique | Question à laquelle elle répond | Onglets |
+|---|---|---|---|
+| 1 | **Accueil** | Qu'est-ce qui demande mon attention maintenant ? | État du jour · À traiter · Validations · Alertes · Tâches · Contrôles |
+| 2 | **Clients** | Qui sont mes clients, et comment va celui-ci ? | Utilisateurs · Croissance · Rétention & valeur · Acquisition · Rentabilité |
+| 3 | **Mouvements** | Qu'est-ce qui rentre et qui sort ? | Dépôts · Collecte des dépôts · Transactions |
+| 4 | **Trésorerie** | Qu'est-ce que je détiens, suis-je couvert ? | Couverture · Actifs · Réserve de retrait · À approvisionner · Liquidité des échanges · Plan staking |
+| 5 | **Produits** | Comment se portent staking, prêts, futures, jeux ? | Staking · Prêts · Futures · Jeux · Roue · P2P · Marchés |
+| 6 | **Token WAKATI** | Où en est le token ? | Tokenomics · Prix & réserve · Offre · Ventes & caisse · Burns · Détenteurs |
+| 7 | **Finance** | Combien je gagne ? | Résultat (P&L) · Frais · Revenus des dépôts |
+| 8 | **Système** | Qui a fait quoi, tout est-il configuré ? | Journal d'audit · Administrateurs · Notifications · Bot Telegram · App mobile · Paramètres |
 
-Notes : la page **Retraits** n'existe pas aujourd'hui (nouvelle page). `activity` est déjà redirigée vers l'accueil et disparaît. `login` et `forbidden` restent des pages techniques.
+- **Pourquoi 8 et non 7.** « Argent » aurait réuni 9 pages en une seule rubrique, c'est-à-dire le désordre qu'on cherche à éviter. Il est coupé en *Mouvements* (ce qui bouge) et *Trésorerie* (ce qu'on détient).
+- **Validations et Contrôles sont dans Accueil** : ce sont des choses à faire ou à vérifier, pas des réglages.
+- Une page **Retraits** (validation des retraits) n'existe pas encore : elle rejoindra *Mouvements* (phase 4).
+- `users/[id]` et `assets/[symbole]` gardent l'onglet de leur page mère. `activity` (redirigée vers l'état du jour), `login` et `forbidden` sont hors menu.
+- **Où modifier le menu** : uniquement `src/core/nav-config.ts`. Le test `tests/nav-config.test.ts` échoue si une page du dashboard n'est atteignable par aucun onglet, si un onglet pointe vers une page inexistante, ou si les limites (8 rubriques, 7 onglets) sont dépassées.
 
 **Règles de navigation**
 
-- Une rubrique est masquée si le rôle n'a accès à aucune de ses pages.
-- Toute valeur chiffrée est cliquable jusqu'à sa source (liste des lignes qui la composent).
-- Une action dangereuse n'est jamais à un clic : un panneau latéral demande le **motif**, résume l'**effet**, et lance une demande de validation si de l'argent bouge.
+- Une rubrique, ou un onglet, est masqué si le rôle n'y a pas accès. Une rubrique à une seule page n'affiche pas de barre d'onglets.
+- Toute valeur chiffrée est cliquable jusqu'à sa source (liste des lignes qui la composent). *À construire avec les pages de la phase 3 et suivantes.*
+- Une action dangereuse n'est jamais à un clic : un panneau latéral demande le **motif**, résume l'**effet**, et lance une demande de validation si de l'argent bouge. *À construire en phase 2.*
 - Une page = un résumé (3 à 4 chiffres) + un tableau principal + des détails repliés. Pas plus de 3 blocs visibles d'emblée.
-- Sur mobile : consultation et alertes urgentes. Mode sombre dès le socle.
+- Sur mobile : le menu est un tiroir, les onglets défilent horizontalement. Mode sombre dès le socle (phase 2).
 - Vocabulaire : un mot par concept, en français simple (table dans [docs/CONVENTIONS.md](docs/CONVENTIONS.md#6-interface)).
 
 ## 3. Démarrage rapide
@@ -90,16 +96,17 @@ Modèle complet : [`.env.example`](.env.example). Elles se renseignent dans `.en
 ```
 src/
 ├── app/               Pages (dashboard/*), routes API (api/*), connexion (login)
-├── components/        Briques d'interface partagées (ui.tsx, menu, formulaires)
+├── components/        Briques d'interface partagées (ui.tsx, nav, section-tabs, page-search, shell)
 ├── core/              Socle transverse
 │   ├── auth/          Jetons, sessions, permissions, comptes admin, accès par IP
 │   ├── approvals/     Double validation (barrière, politique, exécuteur)
 │   ├── db/            Clients Supabase (service_role, lecture paginée)
 │   ├── audit.ts       Journal d'audit
-│   └── nav-config.ts  Menu
+│   ├── nav-config.ts  Menu : rubriques et onglets (source unique)
+│   └── page-search.ts Recherche de page (Ctrl+K)
 └── modules/           Logique métier, un dossier par domaine
     metrics · operations · products · revenue · system · treasury · users · wakati
-tests/                 17 fichiers, 179 tests (calculs, permissions, sessions, validation)
+tests/                 18 fichiers, 195 tests (calculs, permissions, sessions, validation, menu)
 supabase/              Migrations SQL (incomplet, voir supabase/README.md)
 docs/CONVENTIONS.md    Règles métier et conventions de code
 vercel.json            Tâche planifiée quotidienne (risques et performance)
@@ -125,7 +132,7 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 ### À faire tout de suite (hors phases)
 
 - [ ] Mettre `ADMIN_LEGACY_LOGIN=off` dans Vercel (les 2 comptes nominatifs existent).
-- [x] Crédit de **+973,245 WAKATI du 27/11/2026 à 11:39** (`balance_ledger.id = 277`) : expliqué, c'est un P2P légitime du wallet admin (voir 1.E, faux positif de l'alerte).
+- [ ] Enquêter sur le crédit non expliqué de **+973,245 WAKATI du 27/11/2026 à 11:39** (`balance_ledger.id = 277`, solde passé de 902 à 1 875,245, aucune transaction associée, probablement un UPDATE SQL manuel). L'alerte s'éteint seule après 7 jours : retrouver l'auteur et documenter avant.
 
 ### Phase 0 — Nettoyage ✅
 
@@ -134,6 +141,7 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [x] Suppression des documents obsolètes (ancienne architecture, changelog, anciennes roadmaps).
 - [x] Réparation de la chaîne d'outils : `package-lock.json` resynchronisé (`npm ci` échouait), scripts `lint` / `format` supprimés (aucune configuration ESLint ou Prettier n'existait, `npm run check` était cassé), 322 paquets inutiles retirés.
 - [x] `.env.example` remis à zéro (il contenait l'URL du projet et les adresses réelles de la trésorerie).
+- [x] **Refonte du menu** : barre latérale de 8 rubriques (au lieu de 8 titres, 25 lignes et des sous-menus dépliables), onglets en haut de page, recherche de page `Ctrl+K`, test qui échoue si une page est orpheline. Au passage, suppression d'une règle CSS mobile obsolète qui déformait le tiroir du menu et de 20 règles CSS de l'ancien menu.
 
 ### Phase 1 — Contrat base de données
 
@@ -145,19 +153,18 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [ ] Générer les types TypeScript (`supabase gen types typescript`).
 
 **1.B Sécurité des fonctions et des droits**
-- [x] Helper `is_service_context()` / `assert_service_role()` (`auth.role()` + session postgres) ; appliqué à `transfer_between_users_safe` (4/12/2026, seule fonction exécutable par `authenticated` avec ce défaut ; elle ne fonctionne de toute façon pas : colonne `supported_assets.transfer_fee` absente, à supprimer ou réparer).
-- [ ] Remplacer le test `current_role` dans les 9 autres fonctions (`fn_admin_adjust_balance`, `decrement_balance`, `increment_balance`, `execute_p2p_transfer`, `process_user_deposit*`, `admin_futures_*`). Elles ne sont pas exécutables par `anon` / `authenticated` : correctif groupé avec la 1.C. Attention : `initiate_airtime_purchase` (appelable par `authenticated`) appelle `decrement_balance`, donc ne pas durcir `decrement_balance` sans réécrire cet appelant.
-- [x] Empêcher que de futures fonctions soient exécutables par `anon` / `authenticated` par défaut (4/12/2026). Toute nouvelle fonction appelée par l'app demande un `GRANT EXECUTE` explicite.
-- [ ] `v_active_loans_health` : la vue filtre déjà `user_id = auth.uid()` (pas de fuite), mais reste signalée `SECURITY DEFINER` par le linter. Passer en `security_invoker` après vérification des politiques RLS de `loans` et `asset_prices`.
-- [x] Retirer INSERT/UPDATE/DELETE à `authenticated` sur `treasury_ledger`, `treasury_wallets`, `platform_fees`, `user_kyc`, `user_risk_flags` (4/12/2026 ; `user_kyc` garde la lecture de sa propre ligne).
+- [ ] Helper `assert_service_role()` basé sur `auth.role()`. Le test `current_role` actuel (`fn_admin_adjust_balance`, `decrement_balance`…) ne protège rien : dans une fonction `SECURITY DEFINER` il renvoie le propriétaire de la fonction.
+- [ ] Empêcher que de futures fonctions soient exécutables par `anon` / `authenticated` par défaut.
+- [ ] `v_active_loans_health` : `security_invoker` ou accès restreint (lisible aujourd'hui par tout utilisateur connecté).
+- [ ] Retirer INSERT/UPDATE/DELETE à `authenticated` sur `treasury_ledger`, `treasury_wallets`, `platform_fees`, `user_kyc`, `user_risk_flags`.
 - [ ] Sortir les schémas `backups` et `ops_backup` de l'API, exporter puis supprimer.
 - [ ] Protection contre les mots de passe compromis, expiration des OTP < 1 h, mise à jour Postgres.
 
 **1.C Actions atomiques et double validation imposée**
-- [x] Un patron unique : validation + effet + écriture dans `admin_audit_log` (avec `actor_id` et rôle) dans une seule transaction. Motif obligatoire, acteur vérifié dans `admin_users` (4/12/2026 : helpers `fn_admin_resolve_actor` et `fn_admin_audit_write`).
-- [x] Appliquer ce patron à `fn_admin_adjust_balance`, `fn_admin_reclaim_user_balance` (refuse tant qu'un prêt est actif ou une position futures ouverte), `fn_burn_tokens` (montant NULL rejeté) (4/12/2026).
-- [x] Nouvelle fonction de liquidité de trésorerie `fn_admin_adjust_liquidity`, qui remplace l'écriture directe de `liquidity/actions.ts` (4/12/2026).
-- [ ] Approbation exigée par la base (`p_approval_id`) au-dessus d'un seuil, pour toute opération d'argent. **Seuil décidé : 100 USD. Reporté** (priorité du moment : une console claire et fiable ; la sécurité vient ensuite).
+- [ ] Un patron unique : validation + effet + écriture dans `admin_audit_log` (avec `actor_id` et rôle) dans une seule transaction. Motif obligatoire, acteur vérifié dans `admin_users`.
+- [ ] Appliquer ce patron à `fn_admin_adjust_balance`, `fn_admin_reclaim_user_balance` (prêts adossés au staking et portefeuille futures à gérer), `fn_burn_tokens` (rejeter un montant NULL).
+- [ ] Nouvelle fonction de liquidité de trésorerie, qui remplace l'écriture directe de `liquidity/actions.ts`.
+- [ ] Approbation exigée par la base (`p_approval_id`) au-dessus d'un seuil, pour toute opération d'argent.
 - [ ] Une approbation validée expire, une demande bloquée en `executing` est reprise.
 
 **1.D Une lecture par écran**
@@ -167,7 +174,6 @@ Les phases se font **dans l'ordre**. Une phase est terminée quand son critère 
 - [ ] `fn_daily_earnings_summary` : la ligne `v_lines := v_lines || '' || v_tip` échoue chaque jour (le cron `daily-earnings-summary` est en échec depuis au moins 4 jours).
 - [ ] Gel de compte (`trg_enforce_account_controls`) : passer en **liste blanche** (aujourd'hui `staking` et `wakati_purchase` ne sont pas bloqués) et vérifier futures, roue, prédictions.
 - [ ] `fn_admin_generate_alerts` : ne plus avaler les erreurs des contrôles risque et connexions ; seuil de connexions par nom et par IP ; l'alerte « solde modifié sans transaction » ne s'éteint plus seule.
-- [ ] Alerte « solde modifié sans transaction » : compter aussi les P2P **reçus** (`transactions.counterparty_id`). Faux positif confirmé sur `balance_ledger.id = 277` : transfert P2P légitime du wallet admin, une seule ligne `transactions` au nom de l'émetteur.
 - [ ] Appliquer les limites journalières et mensuelles aux retraits (aujourd'hui seuls l'airtime et le dépôt mobile money les consultent).
 
 **1.F Edge functions**
@@ -186,15 +192,15 @@ L'ancienne console `/dashboard/*` reste en service ; la nouvelle vit à côté e
 - [ ] **Accès** : 2FA (TOTP) obligatoire, comptes nominatifs uniquement, suppression de `ADMIN_PASSWORD` / `ADMIN_VIEWER_PASSWORD` / `ADMIN_LEGACY_LOGIN`, rôle relu en base à chaque requête.
 - [ ] **Outillage** : ESLint et Prettier réellement configurés, TypeScript strict avec les types générés, validation des entrées (zod), CI (typecheck, tests, build), tests de bout en bout (Playwright).
 - [ ] **Accès aux données** : une seule fonction typée `adminRpc()`, appels directs `.from()` interdits par une règle de lint.
-- [ ] **Interface** : système de design (jetons, mode sombre), menu latéral à 7 entrées, recherche globale, tableaux paginés côté serveur, graphiques, panneau d'action avec motif et validation, états vide / chargement / erreur uniformes.
+- [ ] **Interface** : système de design (jetons, mode sombre), recherche étendue aux clients et aux transactions (via une fonction de lecture `admin_search`), tableaux paginés côté serveur, graphiques, panneau d'action avec motif et validation, états vide / chargement / erreur uniformes. Le menu est déjà refait (section 2).
 
 **Terminé quand** : une page vide « Accueil » passe par le nouveau socle de bout en bout (connexion avec 2FA, menu, une fonction de lecture, un test).
 
 ### Phase 3 — Accueil et Clients
-Accueil « À traiter » (alertes, dépôts à vérifier, retraits, validations en attente). Liste clients et fiche 360° (soldes, historique, risques, KYC, actions encadrées), puis croissance, rétention, rentabilité.
+Accueil « À traiter » (alertes, dépôts à vérifier, retraits, validations en attente, tâches, contrôles). Liste clients et fiche 360° (soldes, historique, risques, KYC, actions encadrées), puis croissance, rétention, rentabilité.
 
-### Phase 4 — Argent
-Dépôts (à vérifier, collecte), **Retraits** (nouvelle page de validation), Transactions avec export, Trésorerie (couverture actif par actif, réserve de retrait, à approvisionner, liquidité).
+### Phase 4 — Mouvements et Trésorerie
+Dépôts (à vérifier, collecte), **Retraits** (nouvelle page de validation), Transactions avec export ; Trésorerie (couverture actif par actif, réserve de retrait, à approvisionner, liquidité, plan staking).
 
 ### Phase 5 — Produits
 Staking, Prêts, Futures, Jeux et roue, P2P et marchés.
@@ -203,7 +209,7 @@ Staking, Prêts, Futures, Jeux et roue, P2P et marchés.
 Prix et réserve, offre, ventes, burns, détenteurs ; résultat (P&L), frais, revenus des dépôts. Les règles de calcul testées de `modules/revenue` et `modules/metrics` sont reprises, pas réécrites.
 
 ### Phase 7 — Système
-Validations, journal d'audit (avec vérification de la chaîne), équipe (comptes et sessions), contrôles, communication (notifications, Telegram, app), paramètres.
+Journal d'audit (avec vérification de la chaîne), équipe (comptes et sessions), communication (notifications, Telegram, app), paramètres. (Validations et contrôles sont reconstruits avec l'Accueil, phase 3.)
 
 ### Phase 8 — Bascule
 - [ ] Les deux consoles tournent en parallèle une semaine : comparaison des chiffres clés.
