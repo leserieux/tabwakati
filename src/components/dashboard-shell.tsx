@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Nav from "@/components/nav";
+import PageSearch from "@/components/page-search";
+import SectionTabs from "@/components/section-tabs";
 import LogoutButton from "@/components/logout-button";
 import type { BadgeKey } from "@/core/nav-config";
 
@@ -34,13 +36,14 @@ export default function DashboardShell({ actor, role = null, readOnly = false, b
           <button type="button" className="wk-sb-toggle" aria-label={collapsed ? "Développer le menu" : "Réduire le menu"} aria-expanded={!collapsed} onClick={toggle}>{collapsed ? "›" : "‹"}</button>
           <button type="button" className="wk-sb-close" aria-label="Fermer le menu" onClick={() => setMobileOpen(false)}>×</button>
         </div>
+        <PageSearch role={role} />
         <Nav collapsed={collapsed} role={role} badges={badges} onNavigate={() => setMobileOpen(false)} />
         <div className="wk-sb-foot">
           {actor && <div className="wk-sb-user" title={actor}><span className="wk-sb-dot" /><span className="wk-sb-usercopy"><strong>{actor}</strong><small>{readOnly ? "Lecture seule" : "Connecté"}</small></span></div>}
           <LogoutButton />
         </div>
       </aside>
-      <main className="wk-main"><div className="wk-page">{children}</div></main>
+      <main className="wk-main"><div className="wk-page"><SectionTabs role={role} badges={badges} />{children}</div></main>
     </div>
   );
 }
