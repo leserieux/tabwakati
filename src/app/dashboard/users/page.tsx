@@ -19,36 +19,56 @@ type UserRow = {
   profile_completed: boolean;
   created_at: string | null;
   updated_at: string | null;
+  /** « web » (compte de l'app) ou « telegram » (créé par le bot, jamais lié à un compte de l'app). */
+  account_origin: string | null;
 };
 
 type BalanceRow = { user_id: string; available_balance: number; staking_balance: number; pending_balance: number };
 
-export default async function UsersPage({ searchParams }: { searchParams: { q?: string; page?: string } }) {
+/** Filtre de la liste : tous les comptes, les comptes de l'app (liés à Telegram ou non), ou les comptes bot Telegram jamais liés. */
+type Kind = "all" | "app" | "bot";
+
+export default async function UsersPage({ searchParams }: { searchParams: { q?: string; page?: string; type?: string } }) {
   const db = getSupabaseAdmin();
   const page = Math.max(1, Number(searchParams.page) || 1);
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
   const term = (searchParams.q || "").trim();
+  const kind: Kind = searchParams.type === "bot" ? "bot" : searchParams.type === "app" ? "app" : "all";
 
   let query = db
     .from("users")
-    .select("id, username, email, country_code, is_verified, email_confirmed, profile_completed, created_at, updated_at", { count: "exact" })
+    .select("id, username, email, country_code, is_verified, email_confirmed, profile_completed, created_at, updated_at, account_origin", { count: "exact" })
     .order("updated_at", { ascending: false, nullsFirst: false })
     .range(from, to);
+  // account_origin est NOT NULL (défaut « web ») : eq / neq sont sûrs.
+  if (kind === "bot") query = query.eq("account_origin", "telegram");
+  if (kind === "app") query = query.neq("account_origin", "telegram");
   if (term) query = query.or(`username.ilike.%${term}%,email.ilike.%${term}%`);
 
   const since7dIso = new Date(Date.now() - 7 * DAY).toISOString();
-  const [usersRes, balances, assets, allUsers, new7dRes, emailRes, kycRes, activeTx] = await Promise.all([
+  const [usersRes, balances, assets, allUsers, new7dRes, emailRes, kycRes, activeTx, botUsers, tgLinks] = await Promise.all([
     query,
     fetchAll<BalanceRow>((a, b) => db.from("user_balances").select("user_id, available_balance, staking_balance, pending_balance").order("id").range(a, b)),
     loadUserAssetSummaries(),
     // Indicateurs GLOBAUX : indépendants de la page affichée et de la recherche.
     db.from("users").select("id", { count: "exact", head: true }),
     db.from("users").select("id", { count: "exact", head: true }).gte("created_at", since7dIso),
-    db.from("users").select("id", { count: "exact", head: true }).eq("email_confirmed", true),
+    // Email confirmé : comptes de l'app seulement. Les comptes bot ont une fausse adresse (@telegram.invalid) marquée « confirmée ».
+    db.from("users").select("id", { count: "exact", head: true }).eq("email_confirmed", true).neq("account_origin", "telegram"),
     db.from("user_kyc").select("user_id", { count: "exact", head: true }),
-    fetchAll<{ user_id: string }>((a, b) => db.from("transactions").select("user_id").gte("created_at", since7dIso).order("id").range(a, b))
+    fetchAll<{ user_id: string }>((a, b) => db.from("transactions").select("user_id").gte("created_at", since7dIso).order("id").range(a, b)),
+    // Comptes créés par le bot Telegram et jamais liés à un compte de l'app (quand un compte est lié, il devient un compte « web »).
+    q<{ id: string }>(db.from("users").select("id").eq("account_origin", "telegram")),
+    // Liaisons Telegram (table minuscule) : pour marquer les comptes de l'app liés à Telegram et afficher @pseudo des comptes bot.
+    q<{ user_id: string; telegram_username: string | null }>(db.from("telegram_links").select("user_id, telegram_username"))
   ]);
+
+  // Dernière activité réelle (dernière transaction) des comptes affichés.
+  const pageIds = ((usersRes.data || []) as UserRow[]).map((u) => u.id);
+  const activityRes = pageIds.length ? await q<{ id: string; last_activity_at: string | null }>(db.from("admin_users_overview").select("id, last_activity_at").in("id", pageIds)) : { rows: [] as { id: string; last_activity_at: string | null }[], error: undefined };
+  const lastActivity = new Map(activityRes.rows.map((r) => [r.id, r.last_activity_at]));
+  const tgByUser = new Map(tgLinks.rows.map((l) => [l.user_id, l.telegram_username]));
 
   const rows = (usersRes.data || []) as UserRow[];
   const total = usersRes.count ?? rows.length;
@@ -60,7 +80,13 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
 
   const now = Date.now();
   const globalTotal = allUsers.count ?? total;
-  const active7d = new Set(activeTx.rows.map((r) => r.user_id).filter(Boolean)).size;
+  const botIds = new Set(botUsers.rows.map((r) => r.id));
+  const botCount = botIds.size;
+  const appCount = Math.max(0, globalTotal - botCount);
+  const appLinked = tgLinks.rows.filter((l) => !botIds.has(l.user_id)).length;
+  const activeIds = new Set(activeTx.rows.map((r) => r.user_id).filter(Boolean));
+  const active7d = activeIds.size;
+  const botActive7d = [...activeIds].filter((id) => botIds.has(id)).length;
   const new7d = new7dRes.count ?? 0;
   const emailConfirmed = emailRes.count ?? 0;
   const kycCount = kycRes.count ?? 0;
@@ -68,21 +94,32 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
   function pageHref(nextPage: number) {
     const params = new URLSearchParams();
     if (term) params.set("q", term);
+    if (kind !== "all") params.set("type", kind);
     if (nextPage > 1) params.set("page", String(nextPage));
     const qs = params.toString();
     return `/dashboard/users${qs ? `?${qs}` : ""}`;
   }
 
+  const kindHref = (k: Kind) => {
+    const params = new URLSearchParams();
+    if (term) params.set("q", term);
+    if (k !== "all") params.set("type", k);
+    const qs = params.toString();
+    return `/dashboard/users${qs ? `?${qs}` : ""}`;
+  };
+
   return (
     <div>
       <PageHeader title="Utilisateurs" subtitle="Comptes, vérification et soldes multi-actifs de la plateforme." updatedAt={formatDateTime(new Date())} />
-      <ErrorNote text={usersRes.error || balances.error || assets.error ? `Certaines données sont indisponibles : ${[usersRes.error?.message, balances.error, assets.error].filter(Boolean).join(" · ")}` : null} />
+      <ErrorNote text={usersRes.error || balances.error || assets.error || botUsers.error || tgLinks.error || activityRes.error ? `Certaines données sont indisponibles : ${[usersRes.error?.message, balances.error, assets.error, botUsers.error, tgLinks.error, activityRes.error].filter(Boolean).join(" · ")}` : null} />
 
       <div className="wk-strip">
-        <StatCard label="Total comptes" value={formatCompactNumber(globalTotal)} sub={term ? `${total} résultat(s) pour cette recherche` : "Tous les comptes"} />
-        <StatCard label="Actifs 7j" value={formatCompactNumber(active7d)} sub="Au moins une transaction" />
+        <StatCard label="Total comptes" value={formatCompactNumber(globalTotal)} sub={term ? `${total} résultat(s) pour cette recherche` : "App + bot Telegram seul"} />
+        <StatCard label="Utilisateurs de l'app" value={formatCompactNumber(appCount)} sub={`dont ${appLinked} lié(s) à Telegram`} />
+        <StatCard label="Bot Telegram seul" value={formatCompactNumber(botCount)} sub={`Compte non lié à l'app · ${botActive7d} actif(s) 7j`} />
+        <StatCard label="Actifs 7j" value={formatCompactNumber(active7d)} sub={`Au moins une transaction (dont ${botActive7d} bot seul)`} />
         <StatCard label="Nouveaux 7j" value={formatCompactNumber(new7d)} sub="Comptes créés" />
-        <StatCard label="Email confirmé" value={formatCompactNumber(emailConfirmed)} sub={`KYC : ${kycCount} dossier(s)`} />
+        <StatCard label="Email confirmé" value={formatCompactNumber(emailConfirmed)} sub={`Comptes de l'app · KYC : ${kycCount} dossier(s)`} />
       </div>
 
       <Section title="Recherche">
@@ -92,8 +129,14 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
             <input id="q" name="q" type="text" defaultValue={term} placeholder="Rechercher un utilisateur" className="wk-input" />
           </div>
           <button type="submit" className="wk-btn">Rechercher</button>
-          {term && <a href="/dashboard/users" className="wk-link">Réinitialiser</a>}
+          {kind !== "all" && <input type="hidden" name="type" value={kind} />}
+          {term && <a href={kind !== "all" ? `/dashboard/users?type=${kind}` : "/dashboard/users"} className="wk-link">Réinitialiser</a>}
         </form>
+        <div style={{ display: "flex", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
+          {([["all", `Tous (${globalTotal})`], ["app", `Utilisateurs de l'app (${appCount})`], ["bot", `Bot Telegram seul (${botCount})`]] as [Kind, string][]).map(([k, label]) => (
+            <a key={k} href={kindHref(k)} className="wk-link" style={kind === k ? { fontWeight: 700, textDecoration: "underline" } : undefined}>{label}</a>
+          ))}
+        </div>
       </Section>
 
       <Section title="Comptes" hint={`${total} résultat(s).`}>
@@ -102,14 +145,17 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
             <TableWrap>
               <thead><tr><Th>Utilisateur</Th><Th>Pays</Th><Th>Créé le</Th><Th>Profil</Th><Th>Solde</Th><Th>Statut</Th></tr></thead>
               <tbody>{rows.map((user) => {
-                const recent = !!user.updated_at && new Date(user.updated_at).getTime() >= now - 30 * DAY;
+                const botOnly = user.account_origin === "telegram";
+                const tgName = tgByUser.get(user.id);
+                const last = lastActivity.get(user.id) ?? null;
+                const recent = !!last && new Date(last).getTime() >= now - 30 * DAY;
                 return <tr key={user.id}>
-                  <Td label="Utilisateur"><a className="wk-link" href={`/dashboard/users/${user.id}`}><div className="wk-asset">{user.username}</div><div className="wk-asset-sub">{user.email || shortId(user.id)}</div></a></Td>
+                  <Td label="Utilisateur"><a className="wk-link" href={`/dashboard/users/${user.id}`}><div className="wk-asset">{user.username}</div><div className="wk-asset-sub">{botOnly ? (tgName ? `Telegram @${tgName}` : "Bot Telegram") : user.email || shortId(user.id)}</div></a></Td>
                   <Td label="Pays">{user.country_code || "—"}</Td>
                   <Td label="Créé le">{user.created_at ? formatDateTime(new Date(user.created_at)) : "—"}</Td>
-                  <Td label="Profil"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{user.email_confirmed && <Pill tone="ok">Email</Pill>}{user.profile_completed && <Pill tone="info">Profil</Pill>}{user.is_verified && <Pill tone="ok">Vérifié</Pill>}</div></Td>
+                  <Td label="Profil"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{botOnly && <Pill tone="warn">Bot seul</Pill>}{!botOnly && tgByUser.has(user.id) && <Pill tone="info">Lié Telegram</Pill>}{!botOnly && user.email_confirmed && <Pill tone="ok">Email</Pill>}{user.profile_completed && <Pill tone="info">Profil</Pill>}{user.is_verified && <Pill tone="ok">Vérifié</Pill>}</div></Td>
                   <Td label="Solde">{balanceUsers.has(user.id) ? <Pill tone="info">Actifs détenus</Pill> : <span className="wk-asset-sub">Aucun solde</span>}</Td>
-                  <Td label="Statut">{recent ? <Pill tone="ok">Actif</Pill> : <Pill tone="warn">Inactif récent</Pill>}</Td>
+                  <Td label="Statut">{recent ? <Pill tone="ok">Actif</Pill> : <Pill tone="warn">Inactif</Pill>}<div className="wk-asset-sub">{last ? `Dernière transaction : ${formatDateTime(new Date(last))}` : "Aucune transaction"}</div></Td>
                 </tr>;
               })}</tbody>
             </TableWrap>
