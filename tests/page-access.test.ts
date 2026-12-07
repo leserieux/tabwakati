@@ -78,7 +78,7 @@ describe("matrice page × permission", () => {
 describe("menu filtré par rôle", () => {
   it("le support ne voit aucune rubrique d'argent, et chaque onglet visible est ouvrable", () => {
     const keys = filterNav("support").map((s) => s.key);
-    for (const k of ["treasury", "products", "finance"]) expect(keys).not.toContain(k);
+    for (const k of ["treasury", "products", "wakati", "finance"]) expect(keys).not.toContain(k);
     for (const s of filterNav("support")) for (const t of s.tabs) expect(canAccess("support", t.href), t.href).toBe(true);
   });
 
