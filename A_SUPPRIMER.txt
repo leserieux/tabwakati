@@ -1,3 +1,3 @@
-À supprimer dans le dépôt GitHub :
-  src/app/dashboard/wakati/staking/page.tsx   (page déplacée vers src/app/dashboard/staking/page.tsx)
-  src/app/dashboard/wakati/wakati-tabs.tsx    (fichier de la version 1, devenu inutile)
+Rien n'est obligatoire : écraser les fichiers suffit pour que le build passe.
+Optionnel (nettoyage) : supprimer src/app/dashboard/wakati/wakati-tabs.tsx
+(wakati/staking/page.tsx est maintenant une simple redirection vers /dashboard/staking).
