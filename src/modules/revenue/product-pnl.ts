@@ -19,7 +19,7 @@ export const PRODUCTS: Record<ProductKey, { label: string; href: string }> = {
   withdrawals: { label: "Retraits (frais)", href: "/dashboard/fees" },
   wakati_sales: { label: "Achat WAKATI (frais)", href: "/dashboard/wakati/ventes" },
   p2p: { label: "P2P", href: "/dashboard/p2p" },
-  staking: { label: "Staking", href: "/dashboard/wakati/staking" },
+  staking: { label: "Staking", href: "/dashboard/staking" },
   referral: { label: "Parrainage et bonus", href: "/dashboard/pnl" },
   other: { label: "Autres frais", href: "/dashboard/fees" }
 };

@@ -31,9 +31,9 @@ export default async function AssetPage({ params }: { params: { symbol: string }
       <div>
         <PageHeader title={symbol} subtitle="Fiche actif" updatedAt={formatDateTime(new Date())} />
         <ErrorNote text={error ? `Le calcul n'a pas pu être fait : ${error}` : null} />
-        <Empty text={isWakati ? "WAKATI est un jeton interne : il n'a pas de réserve à couvrir. Ses pages sont dans la section WAKATI." : `Aucun actif « ${symbol} » avec un solde ou un dû. Il n'est peut-être pas encore utilisé.`} />
+        <Empty text={isWakati ? "WAKATI est un jeton interne : il n'a pas de réserve à couvrir. Ses pages propres (prix interne, offre, burns) sont dans Trésorerie › WAKATI." : `Aucun actif « ${symbol} » avec un solde ou un dû. Il n'est peut-être pas encore utilisé.`} />
         <p style={{ marginTop: 14 }}>
-          <a className="wk-link" href={isWakati ? "/dashboard/wakati" : "/dashboard/assets"}>{isWakati ? "Ouvrir la section WAKATI →" : "← Tous les actifs"}</a>
+          <a className="wk-link" href={isWakati ? "/dashboard/wakati" : "/dashboard/assets"}>{isWakati ? "Ouvrir Trésorerie › WAKATI →" : "← Tous les actifs"}</a>
         </p>
       </div>
     );

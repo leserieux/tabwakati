@@ -171,7 +171,7 @@ export default async function MarketsPage() {
         <StatCard label="Flux de prix CoinGecko" value={feedAgeHours === null ? "Aucun" : `il y a ${fmtAge(feedAgeHours)}`} sub="Dernier relevé reçu" tone={feedTone} />
       </div>
 
-      <Section title="Marché" hint="Classé par capitalisation. Le prix de WAKATI et des monnaies fiat n'est pas issu du marché (WAKATI est calculé chaque jour, voir WAKATI › Prix et réserve), d'où l'absence de volume et de capitalisation.">
+      <Section title="Marché" hint="Classé par capitalisation. Le prix de WAKATI et des monnaies fiat n'est pas issu du marché (WAKATI est calculé chaque jour, voir Trésorerie › WAKATI › Prix et réserve), d'où l'absence de volume et de capitalisation.">
         {rows.length === 0 ? (
           <Empty text="Aucun actif actif." />
         ) : (

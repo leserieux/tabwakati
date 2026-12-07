@@ -6,14 +6,33 @@ type IconName = ComponentProps<typeof Icon>["name"];
 
 /** Compteur affiché à côté d'un onglet (calculé côté serveur : core/nav-badges.ts). */
 export type BadgeKey = "alerts" | "deposits";
-export type SectionKey = "home" | "clients" | "movements" | "treasury" | "products" | "wakati" | "finance" | "system";
+export type SectionKey = "home" | "clients" | "movements" | "treasury" | "products" | "finance" | "system";
 
 /**
  * Un onglet = une page. `keywords` ne s'affiche pas : il sert à la recherche de page (Ctrl+K), pour retrouver
  * une page avec un ancien mot (« sweep », « balayage ») ou un synonyme. `exact` : l'onglet n'est actif que sur cette URL.
  */
-export interface Tab { href: string; label: string; badge?: BadgeKey; keywords?: string; exact?: boolean }
+export interface SubPage { href: string; label: string; keywords?: string; exact?: boolean }
+/**
+ * `subpages` : pages filles d'un onglet. Elles n'ont pas d'onglet propre dans la rubrique (la page affiche ses propres
+ * sous-onglets) mais restent trouvables par la recherche de page (Ctrl+K).
+ */
+export interface Tab { href: string; label: string; badge?: BadgeKey; keywords?: string; exact?: boolean; subpages?: readonly SubPage[] }
 export interface Section { key: SectionKey; label: string; icon: IconName; tabs: readonly Tab[] }
+
+/**
+ * Pages du jeton interne WAKATI. Le WAKATI est un actif comme les autres : il n'a plus de rubrique à lui dans la barre
+ * latérale, mais un seul onglet dans Trésorerie (« WAKATI »). Ses pages propres (prix interne, burns, détenteurs…)
+ * s'affichent dans des sous-onglets (voir app/dashboard/wakati/layout.tsx).
+ */
+export const WAKATI_PAGES: readonly SubPage[] = [
+  { href: "/dashboard/wakati", label: "Vue d'ensemble", exact: true, keywords: "token wakati tokenomics repartition" },
+  { href: "/dashboard/wakati/prix", label: "Prix & réserve", keywords: "cours reserve wakati valorisation" },
+  { href: "/dashboard/wakati/offre", label: "Offre", keywords: "supply emission circulation total wakati" },
+  { href: "/dashboard/wakati/ventes", label: "Ventes & caisse", keywords: "achats ventes wakati caisse" },
+  { href: "/dashboard/wakati/burns", label: "Burns", keywords: "bruler destruction burn wakati" },
+  { href: "/dashboard/wakati/detenteurs", label: "Détenteurs", keywords: "holders baleines concentration wakati" }
+];
 
 /**
  * Menu (refonte du 4 décembre 2026). Deux niveaux seulement, jamais plus :
@@ -49,24 +68,17 @@ export const SECTIONS: readonly Section[] = [
     { href: "/dashboard/custody", label: "Réserve de retrait", keywords: "custody coffre froid hot wallet portefeuille retraits" },
     { href: "/dashboard/funding", label: "À approvisionner", keywords: "financer manque recharger alimenter" },
     { href: "/dashboard/liquidity", label: "Liquidité des échanges", keywords: "swap echanges convertir liquidite" },
-    { href: "/dashboard/staking-plan", label: "Plan staking", keywords: "recompenses staking reserve plan paiements" }
+    { href: "/dashboard/staking-plan", label: "Plan staking", keywords: "recompenses staking reserve plan paiements" },
+    { href: "/dashboard/wakati", label: "WAKATI", keywords: "token wakati jeton interne tokenomics prix reserve burns detenteurs", subpages: WAKATI_PAGES.slice(1) }
   ] },
   { key: "products", label: "Produits", icon: "layers", tabs: [
-    { href: "/dashboard/wakati/staking", label: "Staking", keywords: "pools stakes rendement blocage" },
+    { href: "/dashboard/staking", label: "Staking", keywords: "pools stakes rendement blocage" },
     { href: "/dashboard/credit", label: "Prêts", keywords: "credit loans liquidation collateral garantie score" },
     { href: "/dashboard/futures", label: "Futures", keywords: "positions levier marge liquidation derives" },
     { href: "/dashboard/games", label: "Jeux", keywords: "paris predictions casino mises" },
     { href: "/dashboard/pnl/roue", label: "Roue", keywords: "spin loterie tours gratuits free spins" },
     { href: "/dashboard/p2p", label: "P2P", keywords: "transferts entre utilisateurs envoi" },
     { href: "/dashboard/markets", label: "Marchés", keywords: "cours prix marches paires" }
-  ] },
-  { key: "wakati", label: "Token WAKATI", icon: "price", tabs: [
-    { href: "/dashboard/wakati", label: "Tokenomics", exact: true, keywords: "token wakati repartition vue d'ensemble" },
-    { href: "/dashboard/wakati/prix", label: "Prix & réserve", keywords: "cours reserve wakati valorisation" },
-    { href: "/dashboard/wakati/offre", label: "Offre", keywords: "supply emission circulation total" },
-    { href: "/dashboard/wakati/ventes", label: "Ventes & caisse", keywords: "achats ventes wakati caisse" },
-    { href: "/dashboard/wakati/burns", label: "Burns", keywords: "bruler destruction burn" },
-    { href: "/dashboard/wakati/detenteurs", label: "Détenteurs", keywords: "holders baleines concentration" }
   ] },
   { key: "finance", label: "Finance", icon: "percent", tabs: [
     { href: "/dashboard/pnl", label: "Résultat (P&L)", exact: true, keywords: "p&l pnl profit benefice revenus compte de resultat marge" },
@@ -89,7 +101,7 @@ export function matches(pathname: string, href: string, exact = false): boolean 
 
 /**
  * Rubrique et onglet actifs pour une URL : le href le plus long qui correspond gagne, toutes rubriques confondues
- * (ex. /dashboard/wakati/staking appartient à « Produits › Staking », pas à « Token WAKATI »).
+ * (ex. /dashboard/wakati/burns appartient à « Trésorerie › WAKATI », /dashboard/staking à « Produits › Staking »).
  * Une page absente du menu (forbidden…) n'a ni rubrique ni onglet.
  */
 export function resolveNav(pathname: string): { section: Section | null; tab: Tab | null } {
@@ -117,5 +129,8 @@ export function filterNav(role: string | null | undefined): Section[] {
 /** Toutes les pages visibles pour un rôle, à plat : alimente la recherche de page (Ctrl+K). */
 export interface PageEntry { href: string; label: string; section: string; keywords: string }
 export function pageIndex(role: string | null | undefined): PageEntry[] {
-  return filterNav(role).flatMap((s) => s.tabs.map((t) => ({ href: t.href, label: t.label, section: s.label, keywords: t.keywords ?? "" })));
+  return filterNav(role).flatMap((s) => s.tabs.flatMap((t) => [
+    { href: t.href, label: t.label, section: s.label, keywords: t.keywords ?? "" },
+    ...(t.subpages ?? []).filter((p) => canAccess(role, p.href)).map((p) => ({ href: p.href, label: `${t.label} › ${p.label}`, section: s.label, keywords: p.keywords ?? "" }))
+  ]));
 }

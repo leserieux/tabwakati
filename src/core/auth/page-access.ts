@@ -26,7 +26,7 @@ const RULES: ReadonlyArray<readonly [prefix: string, permission: Permission]> = 
   ["/dashboard/pnl/acquisition", "users.read"],
   ["/dashboard/pnl/utilisateurs", "users.read"],
 
-  // Trésorerie, revenus, produits, WAKATI : tout ce qui montre de l'argent
+  // Trésorerie, revenus, produits (WAKATI compris) : tout ce qui montre de l'argent
   ["/dashboard/assets", "finance.read"],
   ["/dashboard/funding", "finance.read"],
   ["/dashboard/treasury", "finance.read"],
@@ -34,6 +34,7 @@ const RULES: ReadonlyArray<readonly [prefix: string, permission: Permission]> = 
   ["/dashboard/sweep", "finance.read"],
   ["/dashboard/liquidity", "finance.read"],
   ["/dashboard/staking-plan", "finance.read"],
+  ["/dashboard/staking", "finance.read"],
   ["/dashboard/pnl", "finance.read"],
   ["/dashboard/fees", "finance.read"],
   ["/dashboard/credit", "finance.read"],

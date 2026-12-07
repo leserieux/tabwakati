@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { SECTIONS, filterNav, pageIndex, resolveNav } from "@/core/nav-config";
+import { SECTIONS, WAKATI_PAGES, filterNav, pageIndex, resolveNav } from "@/core/nav-config";
 
 /** Pages du dashboard trouvées sur le disque (`page.tsx`), sous forme d'URL ; un segment dynamique [x] est retiré (la page fille garde la rubrique de sa mère). */
 function dashboardRoutes(dir = join(process.cwd(), "src/app/dashboard"), prefix = "/dashboard"): string[] {
@@ -61,10 +61,18 @@ describe("menu : une URL appartient à une seule rubrique", () => {
     expect(resolveNav("/dashboard/activity").tab?.href).toBe("/dashboard");
   });
 
-  it("le href le plus long gagne : /wakati/staking est dans Produits, /wakati/prix dans Token WAKATI", () => {
-    expect(resolveNav("/dashboard/wakati/staking").section?.key).toBe("products");
-    expect(resolveNav("/dashboard/wakati/prix").section?.key).toBe("wakati");
-    expect(resolveNav("/dashboard/wakati").tab?.label).toBe("Tokenomics");
+  it("le WAKATI est traité comme un actif : pas de rubrique à lui, un seul onglet dans Trésorerie", () => {
+    expect(SECTIONS.map((s) => s.key)).not.toContain("wakati");
+    expect(resolveNav("/dashboard/staking").section?.key).toBe("products");
+    expect(resolveNav("/dashboard/wakati").section?.key).toBe("treasury");
+    expect(resolveNav("/dashboard/wakati").tab?.label).toBe("WAKATI");
+    expect(resolveNav("/dashboard/wakati/prix").section?.key).toBe("treasury");
+    expect(resolveNav("/dashboard/wakati/burns").tab?.label).toBe("WAKATI");
+  });
+
+  it("les pages propres au WAKATI restent trouvables par la recherche de page", () => {
+    const entries = pageIndex("super_admin").map((p) => p.href);
+    for (const p of WAKATI_PAGES) expect(entries).toContain(p.href);
   });
 
   it("les pages de /pnl se rangent chacune à leur place", () => {
@@ -97,12 +105,12 @@ describe("menu : une URL appartient à une seule rubrique", () => {
 describe("menu filtré par rôle", () => {
   it("le super-admin voit toutes les rubriques et toutes les pages", () => {
     expect(filterNav("super_admin").map((s) => s.key)).toEqual(SECTIONS.map((s) => s.key));
-    expect(pageIndex("super_admin").length).toBe(SECTIONS.reduce((n, s) => n + s.tabs.length, 0));
+    expect(pageIndex("super_admin").length).toBe(SECTIONS.reduce((n, s) => n + s.tabs.reduce((m, t) => m + 1 + (t.subpages?.length ?? 0), 0), 0));
   });
 
-  it("le support n'a ni trésorerie, ni produits, ni WAKATI, ni finance", () => {
+  it("le support n'a ni trésorerie (WAKATI compris), ni produits, ni finance", () => {
     const keys = filterNav("support").map((s) => s.key);
-    for (const k of ["treasury", "products", "wakati", "finance"]) expect(keys).not.toContain(k);
+    for (const k of ["treasury", "products", "finance"]) expect(keys).not.toContain(k);
     expect(keys).toContain("clients");
     expect(keys).toContain("home");
   });

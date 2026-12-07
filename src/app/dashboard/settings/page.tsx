@@ -65,7 +65,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: { s
 
 
       <div className="wk-callout">
-        Les réglages de chaque produit ont déménagé à côté de son suivi : <a className="wk-link" href="/dashboard/credit">Prêts</a>, <a className="wk-link" href="/dashboard/wakati/staking">Staking</a>, <a className="wk-link" href="/dashboard/games">Jeux (roue, prédictions)</a> et <a className="wk-link" href="/dashboard/wakati/prix">Prix WAKATI</a>.
+        Les réglages de chaque produit ont déménagé à côté de son suivi : <a className="wk-link" href="/dashboard/credit">Prêts</a>, <a className="wk-link" href="/dashboard/staking">Staking</a>, <a className="wk-link" href="/dashboard/games">Jeux (roue, prédictions)</a> et <a className="wk-link" href="/dashboard/wakati/prix">Prix WAKATI</a>.
       </div>
 
       <Section title="Pays & paiement mobile money" hint="Fournisseur principal et fournisseur de secours par pays, limites de dépôt/retrait, frais, et activation séparée dépôts/retraits.">

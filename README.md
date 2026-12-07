@@ -6,7 +6,7 @@ Console d'administration de Wakati (Next.js + Supabase), réservée à l'équipe
 | État de la base de code | Valeur |
 |---|---|
 | Fichiers `src/` | 157, dont **0 fichier mort** (vérifié par analyse des imports) |
-| Navigation | **Refaite** : 8 rubriques, 42 onglets, recherche de page `Ctrl+K` (voir [section 2](#2-navigation)) |
+| Navigation | **Refaite** : 7 rubriques, 42 onglets, recherche de page `Ctrl+K` (voir [section 2](#2-navigation)) |
 | Pages (console `/dashboard/*`) | 48, à reconstruire rubrique par rubrique |
 | Typecheck · Tests · Build | 0 erreur · 18 fichiers / 195 tests · build de production OK |
 | Dépendances | 4 en production, 5 de développement |
@@ -18,31 +18,31 @@ Console d'administration de Wakati (Next.js + Supabase), réservée à l'équipe
 ## 1. Principes
 
 1. **La base de données est le contrat.** La nouvelle console n'appelle que des fonctions `admin_*` / `fn_admin_*`. Elle ne lit ni n'écrit aucune table directement. Une action = une fonction SQL qui fait la validation, l'effet **et** l'écriture dans le journal d'audit, dans la même transaction.
-2. **Simple à parcourir.** 8 rubriques, deux niveaux seulement, tout à 2 clics (ou une recherche `Ctrl+K`), une page = une question ou une tâche.
+2. **Simple à parcourir.** 7 rubriques, deux niveaux seulement, tout à 2 clics (ou une recherche `Ctrl+K`), une page = une question ou une tâche.
 3. **L'argent demande deux personnes.** Pour les opérations d'argent, la base elle-même refuse d'agir sans une approbation valide : ce n'est plus une option du code de l'app.
 4. **Un chiffre, une source.** Un chiffre indisponible s'affiche « non disponible », jamais `0` (règles dans [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
 5. **Rien n'est appliqué en production sans relecture.** Chaque migration est écrite dans un fichier, relue, puis appliquée avec accord explicite.
 
 ## 2. Navigation
 
-Refaite le 4 décembre 2026. **Deux niveaux, jamais plus** : une barre latérale de 8 lignes (une par rubrique, sans sous-menu) et, en haut de chaque page, les onglets de la rubrique (7 au maximum). La recherche de page (`Ctrl/Cmd + K`, ou le bouton « Rechercher… ») atteint n'importe laquelle des 42 pages en quelques lettres, y compris avec un ancien mot (« sweep », « balayage », « custody »).
+Refaite le 4 décembre 2026. **Deux niveaux, jamais plus** : une barre latérale de 7 lignes (une par rubrique, sans sous-menu) et, en haut de chaque page, les onglets de la rubrique (7 au maximum). La recherche de page (`Ctrl/Cmd + K`, ou le bouton « Rechercher… ») atteint n'importe laquelle des 42 pages en quelques lettres, y compris avec un ancien mot (« sweep », « balayage », « custody »).
 
 | # | Rubrique | Question à laquelle elle répond | Onglets |
 |---|---|---|---|
 | 1 | **Accueil** | Qu'est-ce qui demande mon attention maintenant ? | État du jour · À traiter · Validations · Alertes · Tâches · Contrôles |
 | 2 | **Clients** | Qui sont mes clients, et comment va celui-ci ? | Utilisateurs · Croissance · Rétention & valeur · Acquisition · Rentabilité |
 | 3 | **Mouvements** | Qu'est-ce qui rentre et qui sort ? | Dépôts · Collecte des dépôts · Transactions |
-| 4 | **Trésorerie** | Qu'est-ce que je détiens, suis-je couvert ? | Couverture · Actifs · Réserve de retrait · À approvisionner · Liquidité des échanges · Plan staking |
+| 4 | **Trésorerie** | Qu'est-ce que je détiens, suis-je couvert ? | Couverture · Actifs · Réserve de retrait · À approvisionner · Liquidité des échanges · Plan staking · WAKATI |
 | 5 | **Produits** | Comment se portent staking, prêts, futures, jeux ? | Staking · Prêts · Futures · Jeux · Roue · P2P · Marchés |
-| 6 | **Token WAKATI** | Où en est le token ? | Tokenomics · Prix & réserve · Offre · Ventes & caisse · Burns · Détenteurs |
-| 7 | **Finance** | Combien je gagne ? | Résultat (P&L) · Frais · Revenus des dépôts |
-| 8 | **Système** | Qui a fait quoi, tout est-il configuré ? | Journal d'audit · Administrateurs · Notifications · Bot Telegram · App mobile · Paramètres |
+| 6 | **Finance** | Combien je gagne ? | Résultat (P&L) · Frais · Revenus des dépôts |
+| 7 | **Système** | Qui a fait quoi, tout est-il configuré ? | Journal d'audit · Administrateurs · Notifications · Bot Telegram · App mobile · Paramètres |
 
-- **Pourquoi 8 et non 7.** « Argent » aurait réuni 9 pages en une seule rubrique, c'est-à-dire le désordre qu'on cherche à éviter. Il est coupé en *Mouvements* (ce qui bouge) et *Trésorerie* (ce qu'on détient).
+- **Le WAKATI n'a pas de rubrique à lui** : c'est un actif comme les autres. Il a un onglet dans Trésorerie ; ses pages propres (vue d'ensemble, prix & réserve, offre, ventes & caisse, burns, détenteurs) s'affichent en sous-onglets et restent trouvables par la recherche. Le staking est un produit (Produits › Staking, `/dashboard/staking`), tous actifs confondus.
+- **Pourquoi 7 rubriques.** « Argent » aurait réuni 9 pages en une seule rubrique, c'est-à-dire le désordre qu'on cherche à éviter. Il est coupé en *Mouvements* (ce qui bouge) et *Trésorerie* (ce qu'on détient).
 - **Validations et Contrôles sont dans Accueil** : ce sont des choses à faire ou à vérifier, pas des réglages.
 - Une page **Retraits** (validation des retraits) n'existe pas encore : elle rejoindra *Mouvements* (phase 4).
 - `users/[id]` et `assets/[symbole]` gardent l'onglet de leur page mère. `activity` (redirigée vers l'état du jour), `login` et `forbidden` sont hors menu.
-- **Où modifier le menu** : uniquement `src/core/nav-config.ts`. Le test `tests/nav-config.test.ts` échoue si une page du dashboard n'est atteignable par aucun onglet, si un onglet pointe vers une page inexistante, ou si les limites (8 rubriques, 7 onglets) sont dépassées.
+- **Où modifier le menu** : uniquement `src/core/nav-config.ts`. Le test `tests/nav-config.test.ts` échoue si une page du dashboard n'est atteignable par aucun onglet, si un onglet pointe vers une page inexistante, ou si les limites (8 rubriques au plus, 7 onglets) sont dépassées.
 
 **Règles de navigation**
 
