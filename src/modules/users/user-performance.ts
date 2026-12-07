@@ -2,6 +2,18 @@ import { getSupabaseAdmin, q, fetchAll, loadPriceRows } from "@/core/db/data";
 import { valueUsd } from "@/core/valuation";
 import { PENDING_STATUSES, SUCCESS_STATUSES } from "@/modules/operations/transactions";
 
+/**
+ * Bonus de bienvenue crédité à l'inscription (comptes créés d'octobre à décembre 2025) : il est inscrit dans le compteur
+ * user_balances.total_deposited alors que ce n'est PAS un dépôt (aucune transaction, l'argent n'est jamais entré dans l'app).
+ */
+export const WELCOME_BONUS: Record<string, number> = { WAKATI: 500 };
+
+/** Compteur total_deposited sans le bonus de bienvenue. Un compteur plus petit que le bonus ne peut pas le contenir : inchangé. */
+export function depositCounterWithoutWelcomeBonus(asset: string, counter: number): number {
+  const bonus = WELCOME_BONUS[asset] ?? 0;
+  return bonus > 0 && counter >= bonus ? counter - bonus : counter;
+}
+
 export type UserPerformanceRow = {
   asset: string;
   deposited: number;
@@ -157,7 +169,7 @@ export async function loadUserPerformance(userId: string): Promise<{ rows: UserP
     const asset = String(balance.asset_symbol);
     const row = get(asset);
     row.current += Number(balance.available_balance || 0) + Number(balance.staking_balance || 0) + Number(balance.pending_balance || 0);
-    bump(counterDeposited, asset, Number(balance.total_deposited || 0));
+    bump(counterDeposited, asset, depositCounterWithoutWelcomeBonus(asset, Number(balance.total_deposited || 0)));
     bump(counterWithdrawn, asset, Number(balance.total_withdrawn || 0));
   }
 

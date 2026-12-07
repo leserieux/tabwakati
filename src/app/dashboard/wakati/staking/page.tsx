@@ -1,5 +1,6 @@
 import { loadWakati } from "@/modules/wakati/wakati";
-import { getSupabaseAdmin, q } from "@/core/db/data";
+import { getSupabaseAdmin, q, loadPrices } from "@/core/db/data";
+import { loadStakingOverview } from "@/modules/products/staking";
 import { formatDateTime } from "@/core/format";
 import { ConfirmDeleteButton } from "@/app/dashboard/settings/ConfirmDeleteButton";
 import { updateStakingPool, addStakingPool, deleteStakingPool } from "@/app/dashboard/settings/actions";
@@ -9,17 +10,19 @@ const RETURN = "/dashboard/wakati/staking";
 type SettingsParams = { saved?: string; error?: string; msg?: string };
 
 import { formatToken, formatCompactNumber, formatPct, formatUsd, formatPrice } from "@/core/format";
-import { Section, TableWrap, Th, Td, Pill, Empty } from "@/components/ui";
+import { Section, TableWrap, Th, Td, Pill, Empty, ErrorNote } from "@/components/ui";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export default async function StakingPage({ searchParams }: { searchParams: SettingsParams }) {
   const db = getSupabaseAdmin();
-  const [w, assets, stakingPools] = await Promise.all([
+  const prices = await loadPrices();
+  const [w, assets, stakingPools, overview] = await Promise.all([
     loadWakati(),
     q<{ symbol: string; name: string; is_active: boolean }>(db.from("supported_assets").select("symbol, name, is_active").order("symbol")),
-    q<any>(db.from("staking_pools").select("*").order("sort_order").order("created_at"))
+    q<any>(db.from("staking_pools").select("*").order("sort_order").order("created_at")),
+    loadStakingOverview(prices)
   ]);
   const fmtUpdated = (iso?: string) => (iso ? formatDateTime(new Date(iso)) : null);
 
@@ -39,11 +42,80 @@ export default async function StakingPage({ searchParams }: { searchParams: Sett
       <SettingsMessages searchParams={searchParams} />
       {w.errors.length > 0 && <div className="wk-alert-bad">Certaines données n'ont pas pu être lues : {w.errors.join(" · ")}</div>}
 
+      <ErrorNote text={overview.error ? `Pools illisibles : ${overview.error}` : null} />
+      <div className="wk-strip">
+        <div className="wk-strip-item">
+          <div className="wk-strip-label">Pools actifs</div>
+          <div className="wk-strip-value">{overview.activePools}</div>
+          <div className="wk-strip-sub">sur {overview.totalPools} plan(s)</div>
+        </div>
+        <div className="wk-strip-item">
+          <div className="wk-strip-label">Valeur en staking</div>
+          <div className="wk-strip-value">{formatUsd(overview.valueUsd)}</div>
+          <div className="wk-strip-sub">tous les pools, au cours actuel</div>
+        </div>
+        <div className="wk-strip-item">
+          <div className="wk-strip-label">Stakers actifs</div>
+          <div className="wk-strip-value">{overview.stakersTotal}</div>
+          <div className="wk-strip-sub">comptes distincts, tous pools</div>
+        </div>
+        <div className="wk-strip-item">
+          <div className="wk-strip-label">Coût annuel estimé</div>
+          <div className="wk-strip-value">{formatUsd(overview.yearlyCostUsd)}</div>
+          <div className="wk-strip-sub">récompenses au taux actuel</div>
+        </div>
+      </div>
+
+      <Section title="Tous les pools" hint="Chaque plan de la base (staking_pools), actif ou non. Les chiffres du token WAKATI sont détaillés plus bas.">
+        {overview.pools.length === 0 ? (
+          <Empty text="Aucun plan trouvé dans staking_pools." />
+        ) : (
+          <TableWrap>
+            <thead>
+              <tr>
+                <Th>Pool</Th>
+                <Th>Type</Th>
+                <Th right>Rendement</Th>
+                <Th right>En staking</Th>
+                <Th right hideSm>Valeur</Th>
+                <Th right>Stakers</Th>
+                <Th right hideSm>Versé</Th>
+                <Th>Statut</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {overview.pools.map((p) => (
+                <tr key={p.id}>
+                  <Td label="Pool"><strong style={{ color: "var(--ink)" }}>{p.name}</strong> <span className="wk-hint">{p.asset}</span></Td>
+                  <Td label="Type">{p.type === "locked" ? `Bloqué ${p.lockDays} j` : "Flexible"}</Td>
+                  <Td right label="Rendement">{formatPct(p.apr, 1)}</Td>
+                  <Td right label="En staking">{formatToken(p.totalStaked)} {p.asset}{p.capacity !== null && p.capacity > 0 && <div className="wk-hint">sur {formatToken(p.capacity)} max</div>}</Td>
+                  <Td right hideSm label="Valeur">{p.valueUsd === null ? "—" : formatUsd(p.valueUsd)}</Td>
+                  <Td right label="Stakers">{p.stakers}</Td>
+                  <Td right hideSm label="Versé">{formatToken(p.rewardsDistributed)} {p.asset}</Td>
+                  <Td label="Statut">{p.isActive ? <Pill tone="ok">Actif</Pill> : <Pill tone="info">Inactif</Pill>}</Td>
+                </tr>
+              ))}
+              <tr>
+                <Td label="Pool"><strong>Total</strong></Td>
+                <Td>{" "}</Td><Td right hideSm>{" "}</Td><Td right hideSm>{" "}</Td>
+                <Td right hideSm label="Valeur"><strong>{formatUsd(overview.valueUsd)}</strong></Td>
+                <Td right label="Stakers"><strong>{overview.stakersTotal}</strong></Td>
+                <Td right hideSm>{" "}</Td><Td>{" "}</Td>
+              </tr>
+            </tbody>
+          </TableWrap>
+        )}
+        {overview.duplicateNames.length > 0 && <p className="wk-hint" style={{ marginTop: 10 }}>Plusieurs pools portent le même nom ({overview.duplicateNames.join(", ")}) : seuls la durée et le rendement les distinguent.</p>}
+        {overview.unpriced.length > 0 && <p className="wk-hint" style={{ marginTop: 10 }}>Actifs sans cours valide, exclus des montants en dollars : {overview.unpriced.join(", ")}.</p>}
+      </Section>
+
       {!pool ? (
         <Empty text="Aucun pool de staking WAKATI." />
       ) : (
         <>
-          <div className="wk-strip">
+          <Section title="Staking du token WAKATI" hint="Détail du pool WAKATI : ce qu'il coûte en nouveaux WAKATI distribués aux stakers.">
+          <div className="wk-strip" style={{ marginBottom: 16 }}>
             <div className="wk-strip-item">
               <div className="wk-strip-label">En staking</div>
               <div className="wk-strip-value">{formatCompactNumber(pool.totalStaked)}</div>
@@ -66,7 +138,6 @@ export default async function StakingPage({ searchParams }: { searchParams: Sett
             </div>
           </div>
 
-          <Section title="Coût du staking" hint="Ce que le pool coûte en nouveaux WAKATI distribués aux stakers.">
             <div className="wk-grid-2">
               <div className="wk-panel">
                 <div className="wk-kv">
@@ -81,33 +152,6 @@ export default async function StakingPage({ searchParams }: { searchParams: Sett
                 Les récompenses de staking s'ajoutent à l'offre en app : plus le pool grossit, plus il distribue de nouveaux WAKATI. Au prix actuel ({formatPrice(w.price)}), cela représente {formatUsd(yearly * w.price)} par an.
               </div>
             </div>
-          </Section>
-
-          <Section title="Pool">
-            <TableWrap>
-              <thead>
-                <tr>
-                  <Th>Pool</Th>
-                  <Th right>Rendement</Th>
-                  <Th right>Mise min.</Th>
-                  <Th right>En staking</Th>
-                  <Th right>Stakers</Th>
-                  <Th right>Versé</Th>
-                  <Th>Statut</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <Td><strong style={{ color: "var(--ink)" }}>{pool.name}</strong></Td>
-                  <Td right label="Rendement">{formatPct(pool.apr, 1)}</Td>
-                  <Td right label="Mise min.">{formatToken(pool.minStake)}</Td>
-                  <Td right label="En staking">{formatToken(pool.totalStaked)}</Td>
-                  <Td right label="Stakers">{pool.stakers}</Td>
-                  <Td right label="Versé">{formatToken(pool.rewardsDistributed)}</Td>
-                  <Td label="Statut">{pool.isActive ? <Pill tone="ok">Actif</Pill> : <Pill tone="info">Inactif</Pill>}</Td>
-                </tr>
-              </tbody>
-            </TableWrap>
           </Section>
 
           <Section title={`Mouvements sur ${w.flows.days} jours`}>
