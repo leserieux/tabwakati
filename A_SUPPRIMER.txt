@@ -1,2 +1,2 @@
-À supprimer dans le dépôt GitHub (la page a été déplacée vers src/app/dashboard/staking/page.tsx) :
+À supprimer dans le dépôt GitHub (page déplacée vers src/app/dashboard/staking/page.tsx) :
   src/app/dashboard/wakati/staking/page.tsx

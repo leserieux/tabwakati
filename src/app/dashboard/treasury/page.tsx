@@ -1,8 +1,7 @@
 import { loadPrices } from "@/core/db/data";
 import { computeCoverage } from "@/core/valuation";
-import { loadWakatiInApp } from "@/modules/wakati/wakati";
 import { loadSolvencyLines, MINOR_USD, EPS, type Line, type Status } from "@/modules/treasury/solvency";
-import { formatNumber, formatToken, formatCompactNumber, formatUsd, formatPct, formatDateTime } from "@/core/format";
+import { formatNumber, formatToken, formatUsd, formatPct, formatDateTime } from "@/core/format";
 import { PageHeader, Section, TableWrap, Th, Td, Pill, CoverageBar, Empty, Icon } from "@/components/ui";
 
 export const runtime = "nodejs";
@@ -33,7 +32,6 @@ function usd(l: Line, amount: number): string {
 
 export default async function SolvencyPage() {
   const prices = await loadPrices();
-  const wk = await loadWakatiInApp();
   const { crypto, mobile, error: loadError } = await loadSolvencyLines(prices);
 
   const all = [...crypto, ...mobile];
@@ -153,9 +151,6 @@ export default async function SolvencyPage() {
         <LinesTable lines={mobile} empty="Aucun pays actif." />
       </Section>
 
-      <Section title="WAKATI (jeton interne)" hint="Suivi uniquement dans l'application : le stock gardé par la plateforme et les soldes des utilisateurs. Pas de réserve on-chain à couvrir.">
-        <WakatiInAppBlock wk={wk} />
-      </Section>
     </div>
   );
 }
@@ -240,39 +235,5 @@ function LinesTable({ lines, empty }: { lines: Line[]; empty: string }) {
         })}
       </tbody>
     </TableWrap>
-  );
-}
-
-function WakatiInAppBlock({ wk }: { wk: Awaited<ReturnType<typeof loadWakatiInApp>> }) {
-  if (wk.error) return <div className="wk-alert-bad">Lecture impossible : {wk.error}</div>;
-
-  const platform = wk.stock ?? 0; // WAKATI gardés par la plateforme
-  const users = wk.total; // WAKATI détenus par les utilisateurs = en circulation
-  const grand = platform + users; // total dans l'appli
-  if (grand === 0) return <Empty text="Aucun WAKATI dans l'application." />;
-
-  return (
-    <>
-      <div className="wk-strip">
-        <div className="wk-strip-item">
-          <div className="wk-strip-label">Total dans l'appli</div>
-          <div className="wk-strip-value">{formatCompactNumber(grand)}</div>
-          <div className="wk-strip-sub">{wk.price > 0 ? `environ ${formatUsd(grand * wk.price)}` : "WAKATI"}</div>
-        </div>
-        <div className="wk-strip-item">
-          <div className="wk-strip-label">Stock de la plateforme</div>
-          <div className="wk-strip-value">{formatCompactNumber(platform)}</div>
-          <div className="wk-strip-sub">{formatPct((platform / grand) * 100, 1)} du total</div>
-        </div>
-        <div className="wk-strip-item">
-          <div className="wk-strip-label">Chez les utilisateurs</div>
-          <div className="wk-strip-value">{formatToken(users)}</div>
-          <div className="wk-strip-sub">{wk.holders} détenteurs</div>
-        </div>
-      </div>
-      <p style={{ margin: "12px 0 0", fontSize: 14 }}>
-        <a className="wk-link" href="/dashboard/wakati">Détail du WAKATI (prix interne, offre, burns, détenteurs) →</a>
-      </p>
-    </>
   );
 }
