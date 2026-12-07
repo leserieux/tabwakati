@@ -248,14 +248,14 @@ export default async function UserDetailPage({ params, searchParams }: { params:
           {windows.rows.map((window) => (
             <div key={window.window} className="wk-panel">
               <h3 style={{ marginTop: 0, marginBottom: 12 }}>{window.window === "7d" ? "7 jours" : window.window === "30d" ? "30 jours" : "90 jours"}</h3>
-              <p><strong>Dépôts :</strong> {formatToken(window.deposits)}</p>
-              <p><strong>Retraits :</strong> {formatToken(window.withdrawals)}</p>
-              <p><strong>Cashflow net :</strong> {formatToken(window.netCashflow)}</p>
+              <p><strong>Dépôts :</strong> {formatUsd(window.deposits)}</p>
+              <p><strong>Retraits :</strong> {formatUsd(window.withdrawals)}</p>
+              <p><strong>Cashflow net :</strong> {formatUsd(window.netCashflow)}</p>
               <p><strong>Ratio dépôt/retrait :</strong> {window.ratio === null ? "—" : window.ratio.toFixed(2)}</p>
               <p><strong>Transactions :</strong> {formatCompactNumber(window.transactionCount)}</p>
               <p><strong>Succès / échec :</strong> {window.successfulCount} / {window.failedCount}</p>
-              <p><strong>Rewards :</strong> {formatToken(window.rewards)}</p>
-              <p><strong>Frais :</strong> {formatToken(window.fees)}</p>
+              <p><strong>Rewards :</strong> {formatUsd(window.rewards)}</p>
+              <p><strong>Frais :</strong> {formatUsd(window.fees)}</p>
             </div>
           ))}
         </div>

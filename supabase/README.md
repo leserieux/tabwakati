@@ -18,8 +18,9 @@ Règle du projet : **le schéma versionné ici est la source de vérité**. Le d
 | `20261125025450_phase3_admin_pnl_aggregate_futures_asset_default` | La monnaie des futures est lue dans `futures_config` |
 | `20261125232453_phase3_data_read_alerts` | Alertes « lecture de données » (`fn_admin_note_data_alert`) et fermeture automatique |
 | `20261127232456_admin_adjust_balance` | `fn_admin_adjust_balance` : ajustement manuel d'un solde, motif obligatoire, anti double crédit d'un dépôt |
-| `20261206120000_admin_pnl_extras` | `admin_pnl_extras` : flux du résultat absents de `admin_pnl_aggregate` (bonus du canal Telegram, dettes de prêts récupérées). **Écrite, pas encore appliquée** : à lancer dans le SQL Editor |
-| `20261206130000_admin_pnl_by_product` | `admin_pnl_by_product` : mêmes flux que le P&L, avec le sous-type en plus (type de frais, jeu…) pour le « Résultat par produit » de l'accueil. **Écrite, pas encore appliquée** : à lancer dans le SQL Editor |
+| `20261206120000_admin_pnl_extras` | `admin_pnl_extras` : flux du résultat absents de `admin_pnl_aggregate` (bonus du canal Telegram, dettes de prêts récupérées). **Appliquée** |
+| `20261206125500_fix_daily_earnings_summary_blank_line_cast` | Correctif de `fn_daily_earnings_summary` (le cron `daily-earnings-summary` échouait : `malformed array literal`). **Appliquée** |
+| `20261206130000_admin_pnl_by_product` | `admin_pnl_by_product` : mêmes flux que le P&L, avec le sous-type en plus (type de frais, jeu…) pour le « Résultat par produit » de l'accueil. **Appliquée** |
 
 ## Rapatrier le schéma réel
 
