@@ -37,6 +37,7 @@ const RULES: ReadonlyArray<readonly [prefix: string, permission: Permission]> = 
   ["/dashboard/staking", "finance.read"],
   ["/dashboard/pnl", "finance.read"],
   ["/dashboard/fees", "finance.read"],
+  ["/dashboard/fee-settings", "finance.read"],
   ["/dashboard/credit", "finance.read"],
   ["/dashboard/futures", "finance.read"],
   ["/dashboard/games", "finance.read"],

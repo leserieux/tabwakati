@@ -71,6 +71,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "finance", label: "Finance", icon: "percent", tabs: [
     { href: "/dashboard/pnl", label: "Résultat (P&L)", exact: true, keywords: "p&l pnl profit benefice revenus compte de resultat marge" },
     { href: "/dashboard/fees", label: "Frais", keywords: "commissions frais prelevements" },
+    { href: "/dashboard/fee-settings", label: "Réglage des frais", keywords: "frais reglages commissions retrait swap p2p marge spread penalite interets taux modifier tarifs" },
     { href: "/dashboard/pnl/depots", label: "Revenus des dépôts", keywords: "marge depots revenus conversion" }
   ] },
   { key: "system", label: "Système", icon: "gear", tabs: [

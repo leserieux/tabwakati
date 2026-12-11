@@ -35,7 +35,7 @@ Refaite le 4 décembre 2026. **Deux niveaux, jamais plus** : une barre latérale
 | 4 | **Trésorerie** | Qu'est-ce que je détiens, suis-je couvert ? | Couverture · Actifs · Réserve de retrait · À approvisionner · Liquidité des échanges · Plan staking |
 | 5 | **Produits** | Comment se portent staking, prêts, futures, jeux ? | Staking · Prêts · Futures · Jeux · Roue · P2P · Marchés |
 | 6 | **Token WAKATI** | Où en est le token ? | Tokenomics · Prix & réserve · Offre · Ventes & caisse · Burns · Détenteurs |
-| 7 | **Finance** | Combien je gagne ? | Résultat (P&L) · Frais · Revenus des dépôts |
+| 7 | **Finance** | Combien je gagne ? | Résultat (P&L) · Frais (revenus) · Réglage des frais · Revenus des dépôts |
 | 8 | **Système** | Qui a fait quoi, tout est-il configuré ? | Journal d'audit · Administrateurs · Notifications · Bot Telegram · App mobile · Paramètres |
 
 - **Pourquoi 8 et non 7.** « Argent » aurait réuni 9 pages en une seule rubrique, c'est-à-dire le désordre qu'on cherche à éviter. Il est coupé en *Mouvements* (ce qui bouge) et *Trésorerie* (ce qu'on détient).

@@ -6,6 +6,7 @@
 export const SENSITIVE_ACTIONS = {
   "futures.force_close_all": "Fermer toutes les positions futures",
   "futures.config": "Changer les réglages futures (frais, marges, plafonds)",
+  "fees.update": "Modifier les frais de la plateforme",
   "wakati.burn_now": "Lancer un passage de burn maintenant",
   "wakati.burn_settings": "Changer les réglages du burn",
   "wakati.reserve_settings": "Changer la caisse et le prix du WAKATI",

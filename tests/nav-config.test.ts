@@ -112,3 +112,14 @@ describe("menu filtré par rôle", () => {
     expect(pageIndex("inconnu")).toEqual([]);
   });
 });
+
+describe("Réglage des frais", () => {
+  it("la page de réglage des frais est dans Finance, distincte du suivi des revenus (Frais)", () => {
+    const finance = SECTIONS.find((s) => s.key === "finance")!;
+    const hrefs = finance.tabs.map((t) => t.href);
+    expect(hrefs).toContain("/dashboard/fees");
+    expect(hrefs).toContain("/dashboard/fee-settings");
+    expect(resolveNav("/dashboard/fee-settings").tab?.label).toBe("Réglage des frais");
+    expect(resolveNav("/dashboard/fees").tab?.label).toBe("Frais");
+  });
+});
