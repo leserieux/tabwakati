@@ -36,7 +36,8 @@ export const SECTIONS: readonly Section[] = [
     { href: "/dashboard/analytics", label: "Croissance", keywords: "inscriptions nouveaux utilisateurs actifs evolution" },
     { href: "/dashboard/analytics/cohortes", label: "Rétention & valeur", keywords: "cohortes retention ltv valeur client fidelite" },
     { href: "/dashboard/pnl/acquisition", label: "Acquisition", keywords: "parrainage cout d'acquisition cac origine" },
-    { href: "/dashboard/pnl/utilisateurs", label: "Rentabilité", keywords: "rentabilite par client marge gain par utilisateur" }
+    { href: "/dashboard/pnl/utilisateurs", label: "Rentabilité", keywords: "rentabilite par client marge gain par utilisateur" },
+    { href: "/dashboard/deletions", label: "Suppressions de compte", keywords: "suppression compte supprimer rgpd donnees personnelles demande effacement" }
   ] },
   { key: "movements", label: "Mouvements", icon: "activity", tabs: [
     { href: "/dashboard/deposits", label: "Dépôts", badge: "deposits", keywords: "depots a verifier bloques en attente credit" },
@@ -79,6 +80,7 @@ export const SECTIONS: readonly Section[] = [
     { href: "/dashboard/admins", label: "Administrateurs", keywords: "equipe comptes admin roles acces sessions" },
     { href: "/dashboard/notifications", label: "Notifications", keywords: "push messages envoyer annonce" },
     { href: "/dashboard/telegram", label: "Bot Telegram", keywords: "telegram bot liaison" },
+    { href: "/dashboard/growth", label: "Distribution & croissance", keywords: "telegram drops canal distribution airdrop wakati budget promos preuves sociales relances croissance tours gratuits" },
     { href: "/dashboard/app", label: "App mobile", keywords: "application version maintenance" },
     { href: "/dashboard/settings", label: "Paramètres", keywords: "reglages configuration actifs pays frais limites" }
   ] }

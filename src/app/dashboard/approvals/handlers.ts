@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { forceCloseAll, updateFuturesConfig } from "@/app/dashboard/futures/actions";
 import { burnNow, updateBurnSettings, updateReserveSettings } from "@/app/dashboard/wakati/burns/actions";
 import { updateFees } from "@/app/dashboard/fee-settings/actions";
+import { updateGrowth } from "@/app/dashboard/growth/actions";
 import { adjustBalance } from "@/app/dashboard/balances/actions";
 import { runSweep } from "@/core/sweep";
 import type { Handlers } from "@/core/approvals/executor";
@@ -14,6 +15,7 @@ export const HANDLERS: Handlers = {
   "futures.force_close_all": forceCloseAll,
   "futures.config": updateFuturesConfig,
   "fees.update": updateFees,
+  "growth.update": updateGrowth,
   "wakati.burn_now": burnNow,
   "wakati.burn_settings": updateBurnSettings,
   "wakati.reserve_settings": updateReserveSettings,

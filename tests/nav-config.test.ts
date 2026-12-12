@@ -123,3 +123,20 @@ describe("Réglage des frais", () => {
     expect(resolveNav("/dashboard/fees").tab?.label).toBe("Frais");
   });
 });
+
+describe("Distribution & croissance", () => {
+  it("la page est dans Système, avec 7 onglets au plus", () => {
+    const system = SECTIONS.find((x) => x.key === "system")!;
+    expect(system.tabs.map((t) => t.href)).toContain("/dashboard/growth");
+    expect(system.tabs.length).toBeLessThanOrEqual(7);
+    expect(resolveNav("/dashboard/growth").tab?.label).toBe("Distribution & croissance");
+    expect(resolveNav("/dashboard/telegram").tab?.label).toBe("Bot Telegram");
+  });
+});
+
+describe("Suppressions de compte", () => {
+  it("la page est dans Clients", () => {
+    expect(resolveNav("/dashboard/deletions").section?.key).toBe("clients");
+    expect(resolveNav("/dashboard/deletions").tab?.label).toBe("Suppressions de compte");
+  });
+});

@@ -1,13 +1,20 @@
 import { getSupabaseAdmin } from "@/core/db/data";
 import { formatDateTime } from "@/core/format";
 import { PageHeader, Section } from "@/components/ui";
-import { publishAppVersion } from "./actions";
+import { publishAppVersion, updatePublicConfig } from "./actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export default async function AppVersionPage({ searchParams }: { searchParams: { saved?: string; error?: string; msg?: string } }) {
-  const { data: v, error } = await getSupabaseAdmin().from("app_versions").select("*").eq("platform", "android").maybeSingle();
+  const db = getSupabaseAdmin();
+  const [{ data: v, error }, { data: pub }] = await Promise.all([
+    db.from("app_versions").select("*").eq("platform", "android").maybeSingle(),
+    db.from("app_public_config").select("key, value, updated_at").in("key", ["support_email", "terms_url", "privacy_url"])
+  ]);
+  const cfg: Record<string, string> = {};
+  for (const r of (pub ?? []) as { key: string; value: string }[]) cfg[r.key] = r.value ?? "";
+  const missing = ["support_email", "terms_url", "privacy_url"].filter((k) => !cfg[k]);
 
   return (
     <div>
@@ -75,6 +82,33 @@ export default async function AppVersionPage({ searchParams }: { searchParams: {
           Calculer l'empreinte : <code>sha256sum app-release.apk</code> (Linux/Mac) ou <code>certutil -hashfile app-release.apk SHA256</code> (Windows).
           Gardez toujours le même keystore de signature, sinon Android refusera d'installer la mise à jour par-dessus l'ancienne version.
         </div>
+      </Section>
+
+      <Section title="Informations publiques de l'application" hint="Lues par l'application et affichées aux utilisateurs (aide, conditions, confidentialité).">
+        {missing.length > 0 && (
+          <div className="wk-alert-warn">
+            {missing.length === 3 ? "Aucune de ces informations n'est renseignée." : `Il manque : ${missing.map((k) => (k === "support_email" ? "l'email du support" : k === "terms_url" ? "le lien des conditions d'utilisation" : "le lien de la politique de confidentialité")).join(", ")}.`}{" "}
+            Les boutiques d'applications demandent une politique de confidentialité accessible par un lien public, et les utilisateurs ont besoin d'un moyen de te joindre.
+          </div>
+        )}
+        <form action={updatePublicConfig}>
+          <div className="wk-form-grid">
+            <div className="wk-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="wk-label" htmlFor="support_email">Email du support</label>
+              <input id="support_email" name="support_email" type="email" placeholder="support@ton-domaine.com" defaultValue={cfg.support_email ?? ""} className="wk-input" />
+            </div>
+            <div className="wk-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="wk-label" htmlFor="terms_url">Lien des conditions d'utilisation</label>
+              <input id="terms_url" name="terms_url" type="url" placeholder="https://…" defaultValue={cfg.terms_url ?? ""} className="wk-input" />
+            </div>
+            <div className="wk-field" style={{ gridColumn: "1 / -1" }}>
+              <label className="wk-label" htmlFor="privacy_url">Lien de la politique de confidentialité</label>
+              <input id="privacy_url" name="privacy_url" type="url" placeholder="https://…" defaultValue={cfg.privacy_url ?? ""} className="wk-input" />
+            </div>
+          </div>
+          <div style={{ marginTop: 14 }}><button type="submit" className="wk-submit-sm">Enregistrer</button></div>
+        </form>
+        <div className="wk-hint" style={{ marginTop: 10 }}>Un champ laissé vide retire l'information. Les liens doivent être publics et commencer par https://.</div>
       </Section>
     </div>
   );

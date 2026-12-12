@@ -65,3 +65,46 @@ export async function publishAppVersion(fd: FormData) {
   if (error) back("error", error.message);
   back("saved", `Version ${name ?? latest} publiée : les applications la proposeront au prochain démarrage.`);
 }
+
+const PUBLIC_KEYS = ["support_email", "terms_url", "privacy_url"] as const;
+
+/** Informations publiques lues par l'application : email du support et liens légaux. Un champ vide les retire. */
+export async function updatePublicConfig(fd: FormData) {
+  assertCanWrite();
+  const values: Record<(typeof PUBLIC_KEYS)[number], string> = {
+    support_email: str(fd, "support_email"),
+    terms_url: str(fd, "terms_url"),
+    privacy_url: str(fd, "privacy_url")
+  };
+  if (values.support_email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(values.support_email)) back("error", "Email du support invalide (exemple : support@wakati.app).");
+  for (const k of ["terms_url", "privacy_url"] as const) {
+    const v = values[k];
+    if (v && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(v)) back("error", `${k === "terms_url" ? "Le lien des conditions d'utilisation" : "Le lien de la politique de confidentialité"} doit commencer par https://.`);
+  }
+
+  const db = getSupabaseAdmin();
+  const { data: rows } = await db.from("app_public_config").select("key, value").in("key", [...PUBLIC_KEYS]);
+  const before: Record<string, string> = {};
+  for (const r of (rows ?? []) as { key: string; value: string }[]) before[r.key] = r.value ?? "";
+
+  const changedKeys = PUBLIC_KEYS.filter((k) => (before[k] ?? "") !== values[k]);
+  if (changedKeys.length === 0) back("saved", "Aucun changement.");
+
+  let failure: string | null = null;
+  for (const k of changedKeys) {
+    const { error } = await db.from("app_public_config").upsert({ key: k, value: values[k], updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (error) { failure = error.message; break; }
+  }
+
+  await logAdminAction({
+    action: "app.public_config",
+    summary: `Informations publiques de l'app (${changedKeys.join(", ")})`,
+    target: "app_public_config",
+    changes: diffFields(before, values),
+    status: failure ? "error" : "success",
+    errorMessage: failure ?? undefined
+  });
+  revalidatePath(PATH);
+  if (failure) back("error", failure);
+  back("saved", "Informations publiques enregistrées : l'application les lira à sa prochaine ouverture.");
+}
