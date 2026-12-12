@@ -5,6 +5,7 @@ import { buildUserDecisionSummary } from "@/modules/users/user-decision";
 import { formatCompactNumber, formatDateTime, formatToken, formatUsd, shortId } from "@/core/format";
 import { loadUserFutures } from "@/modules/products/futures";
 import { txStatusLabel, txStatusTone, txTypeLabel } from "@/modules/operations/transactions";
+import { FailureNote } from "@/components/failure-note";
 import { Empty, ErrorNote, PageHeader, Pill, Section, TableWrap, Td, Th } from "@/components/ui";
 import AccountControl from "@/components/account-control";
 import BalanceAdjust from "@/components/balance-adjust";
@@ -46,6 +47,7 @@ type Tx = {
   status: string | null;
   created_at: string;
   tx_hash: string | null;
+  metadata: unknown;
 };
 
 type Kyc = {
@@ -90,7 +92,7 @@ export default async function UserDetailPage({ params, searchParams }: { params:
   const [userRes, balances, transactions, prices, kyc, limits, riskScoreRes, riskFlags, performance, windows] = await Promise.all([
     db.from("users").select("id, username, email, phone, country_code, is_verified, email_confirmed, profile_completed, user_level, experience_points, created_at, updated_at").eq("id", params.id).limit(1),
     q<Balance>(db.from("user_balances").select("asset_symbol, available_balance, staking_balance, pending_balance, total_deposited, total_withdrawn, total_earned_staking").eq("user_id", params.id)),
-    q<Tx>(db.from("transactions").select("id, type, asset_symbol, amount, fee, status, created_at, tx_hash").eq("user_id", params.id).order("created_at", { ascending: false }).limit(100)),
+    q<Tx>(db.from("transactions").select("id, type, asset_symbol, amount, fee, status, created_at, tx_hash, metadata").eq("user_id", params.id).order("created_at", { ascending: false }).limit(100)),
     loadPrices(),
     q<Kyc>(db.from("user_kyc").select("verification_level, verification_status, verified_at, expiry_date, rejection_reason").eq("user_id", params.id).limit(1)),
     q<Limits>(db.from("user_transaction_limits").select("daily_withdraw_limit, daily_withdraw_used, daily_deposit_limit, daily_deposit_used, monthly_withdraw_limit, monthly_withdraw_used").eq("user_id", params.id).limit(1)),
@@ -354,7 +356,7 @@ export default async function UserDetailPage({ params, searchParams }: { params:
                   <Td>{txTypeLabel(tx.type)}</Td>
                   <Td>{tx.asset_symbol}</Td>
                   <Td right>{formatToken(Number(tx.amount || 0))}</Td>
-                  <Td><Pill tone={txStatusTone(tx.status)}>{txStatusLabel(tx.status)}</Pill></Td>
+                  <Td><Pill tone={txStatusTone(tx.status)}>{txStatusLabel(tx.status)}</Pill><FailureNote type={tx.type} status={tx.status} metadata={tx.metadata} /></Td>
                   <Td>{formatDateTime(new Date(tx.created_at))}</Td>
                   <Td>{tx.tx_hash ? shortId(tx.tx_hash) : "—"}</Td>
                 </tr>

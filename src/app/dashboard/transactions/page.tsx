@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { formatDateTime, formatNumber, shortId } from "@/core/format";
 import { PageHeader, Section, TableWrap, Th, Td, Pill, Empty, ErrorNote } from "@/components/ui";
+import { FailureNote } from "@/components/failure-note";
 import {
   TX_TYPE_LABELS,
   txTypeLabel,
@@ -27,6 +28,7 @@ type TxRow = {
   tx_hash: string | null;
   network: string | null;
   created_at: string;
+  metadata: unknown;
 };
 
 const TYPE_OPTIONS = Object.entries(TX_TYPE_LABELS).sort((a, b) => a[1].localeCompare(b[1], "fr"));
@@ -43,7 +45,7 @@ export default async function TransactionsPage({
 
   let query = db
     .from("transactions")
-    .select("id, user_id, type, asset_symbol, amount, fee, status, tx_hash, network, created_at", { count: "exact" });
+    .select("id, user_id, type, asset_symbol, amount, fee, status, tx_hash, network, created_at, metadata", { count: "exact" });
   query = applyTransactionFilters(query as any, searchParams);
   if (searchParams.q) query = await applyTransactionSearch(db, query as any, searchParams.q);
   query = query.order("created_at", { ascending: false }).range(from, to) as any;
@@ -175,6 +177,7 @@ export default async function TransactionsPage({
                     </Td>
                     <Td label="Statut">
                       <Pill tone={txStatusTone(t.status)}>{txStatusLabel(t.status)}</Pill>
+                      <FailureNote type={t.type} status={t.status} metadata={t.metadata} />
                     </Td>
                     <Td label="Référence" hideSm>
                       <span className="wk-asset-sub">{t.tx_hash ? shortId(t.tx_hash) : shortId(t.id)}</span>

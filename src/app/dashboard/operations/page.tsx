@@ -2,6 +2,7 @@ import { getSupabaseAdmin, q } from "@/core/db/data";
 import { formatDateTime, formatDate, formatNumber, shortId } from "@/core/format";
 import { PENDING_STATUSES, txTypeLabel, txStatusTone, txStatusLabel } from "@/modules/operations/transactions";
 import { PageHeader, Section, TableWrap, Th, Td, Pill, Empty, ErrorNote } from "@/components/ui";
+import { FailureNote } from "@/components/failure-note";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const LIST_LIMIT = 50;
 
-type TxRow = { id: string; user_id: string; type: string; asset_symbol: string; amount: number; status: string | null; network: string | null; created_at: string };
+type TxRow = { id: string; user_id: string; type: string; asset_symbol: string; amount: number; status: string | null; network: string | null; created_at: string; metadata?: unknown };
 
 function ageLabel(iso: string, now: number): string {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
@@ -31,7 +32,7 @@ export default async function OperationsPage() {
   const since24h = new Date(now - DAY).toISOString();
   const since7d = new Date(now - 7 * DAY).toISOString();
   const stuckBefore = new Date(now - HOUR).toISOString();
-  const cols = "id, user_id, type, asset_symbol, amount, status, network, created_at";
+  const cols = "id, user_id, type, asset_symbol, amount, status, network, created_at, metadata";
 
   const [pending, failed, credit, sweepFails, paused] = await Promise.all([
     q<TxRow>(db.from("transactions").select(cols).in("status", PENDING_STATUSES).order("created_at", { ascending: true }).limit(LIST_LIMIT)),
@@ -74,7 +75,7 @@ export default async function OperationsPage() {
             <Td label="Type">{txTypeLabel(t.type)}{t.network ? <div className="wk-asset-sub">{t.network}</div> : null}</Td>
             <Td label="Actif"><a className="wk-link" href={`/dashboard/assets/${encodeURIComponent(t.asset_symbol)}`}>{t.asset_symbol}</a></Td>
             <Td right label="Montant">{formatNumber(Number(t.amount))}</Td>
-            <Td label="Statut"><Pill tone={txStatusTone(t.status)}>{txStatusLabel(t.status)}</Pill></Td>
+            <Td label="Statut"><Pill tone={txStatusTone(t.status)}>{txStatusLabel(t.status)}</Pill><FailureNote type={t.type} status={t.status} metadata={t.metadata} /></Td>
           </tr>
         ))}
       </tbody>

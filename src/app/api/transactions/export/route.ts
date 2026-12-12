@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/core/db/data";
 import { getRequestSession, unauthorized, forbidden, sessionCan } from "@/core/auth/guards";
+import { failureSummary } from "@/modules/operations/failure-reason";
+import { txStatusTone } from "@/modules/operations/transactions";
 import { applyTransactionFilters, applyTransactionSearch, txTypeLabel, txStatusLabel, type TxFilters } from "@/modules/operations/transactions";
 
 export const runtime = "nodejs";
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest) {
   const db = getSupabaseAdmin();
   let query = db
     .from("transactions")
-    .select("id, user_id, type, asset_symbol, amount, fee, status, tx_hash, network, created_at");
+    .select("id, user_id, type, asset_symbol, amount, fee, status, tx_hash, network, created_at, metadata");
   query = applyTransactionFilters(query as any, filters);
   if (filters.q) query = await applyTransactionSearch(db, query as any, filters.q);
   query = query.order("created_at", { ascending: false }).limit(MAX_ROWS) as any;
@@ -48,7 +50,7 @@ export async function GET(req: NextRequest) {
     : { data: [] as any[] };
   const nameOf = new Map((users || []).map((u: any) => [u.id, u.username || ""]));
 
-  const header = ["date_utc", "id", "utilisateur", "user_id", "type", "actif", "montant", "frais", "statut", "reseau", "tx_hash"];
+  const header = ["date_utc", "id", "utilisateur", "user_id", "type", "actif", "montant", "frais", "statut", "reseau", "tx_hash", "raison_echec"];
   const lines = [header.join(",")];
   for (const t of rows as any[]) {
     lines.push(
@@ -63,7 +65,8 @@ export async function GET(req: NextRequest) {
         t.fee ?? "",
         txStatusLabel(t.status),
         t.network ?? "",
-        t.tx_hash ?? ""
+        t.tx_hash ?? "",
+        txStatusTone(t.status) === "bad" ? failureSummary(t.type, t.metadata) : ""
       ]
         .map(csvEscape)
         .join(",")
