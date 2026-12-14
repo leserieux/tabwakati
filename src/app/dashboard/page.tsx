@@ -1,3 +1,4 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { getSupabaseAdmin, loadPrices } from "@/core/db/data";
 import { futuresTodos, loadFuturesMoney } from "@/modules/products/futures";
 import MoneyHero from "@/app/dashboard/futures/money-hero";
@@ -27,6 +28,7 @@ const ORDER: Record<Tone, number> = { bad: 0, warn: 1, info: 2, ok: 3 };
 
 export default async function TodayPage() {
   // L'accueil financier (couverture, résultat, trésorerie) est réservé aux rôles qui ont le droit de voir l'argent.
+  await ensureRoleGrants();
   if (!can("finance.read")) return <RestrictedHome />;
   const db = getSupabaseAdmin();
   const now = Date.now();

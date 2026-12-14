@@ -9,11 +9,11 @@ import { resolveNav, type BadgeKey } from "@/core/nav-config";
  * Onglets en haut de la page : les pages de la rubrique courante. Affichés seulement si la rubrique en compte
  * au moins deux pour ce rôle (une rubrique à page unique n'a rien à montrer).
  */
-export default function SectionTabs({ role = null, badges = {} }: { role?: string | null; badges?: Partial<Record<BadgeKey, number>> }) {
+export default function SectionTabs({ role = null, grants, badges = {} }: { role?: string | null; grants?: string[]; badges?: Partial<Record<BadgeKey, number>> }) {
   const pathname = usePathname();
   const { section, tab: current } = resolveNav(pathname);
   if (!section) return null;
-  const tabs = section.tabs.filter((t) => canAccess(role, t.href));
+  const tabs = section.tabs.filter((t) => canAccess(role, t.href, grants));
   if (tabs.length < 2) return null;
 
   return (

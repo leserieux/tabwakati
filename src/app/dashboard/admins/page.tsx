@@ -1,6 +1,8 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { can } from "@/core/auth/session";
 import { ROLE_LABELS } from "@/core/auth/permissions";
+import { currentGrants } from "@/core/auth/role-grants";
 import { formatDateTime } from "@/core/format";
 import { Empty, ErrorNote, PageHeader, Pill, Section, TableWrap, Td, Th } from "@/components/ui";
 import { countActiveSessions } from "@/core/auth/sessions";
@@ -9,9 +11,33 @@ import { createAdmin, setAdminActive, resetAdminPassword, revokeAdminSessions } 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const PERMISSION_LABELS: Record<string, string> = {
+  "dashboard.read": "Voir le tableau de bord",
+  "users.read": "Voir les clients",
+  "users.notes": "Écrire des notes sur un client",
+  "users.freeze": "Geler ou rouvrir un compte",
+  "users.limits": "Modifier les limites d'un client",
+  "finance.read": "Voir la trésorerie, les produits et les revenus",
+  "finance.write": "Ajuster un solde, traiter les dépôts",
+  "withdrawals.review": "Examiner les retraits",
+  "kyc.review": "Examiner les vérifications d'identité",
+  "risk.manage": "Gérer les drapeaux de risque",
+  "tasks.manage": "Gérer les tâches",
+  "push.send": "Envoyer des notifications",
+  "audit.read": "Lire le journal d'audit",
+  "exports.run": "Exporter des données (CSV)",
+  "alerts.read": "Voir les alertes",
+  "alerts.handle": "Traiter les alertes",
+  "approvals.decide": "Valider ou refuser les demandes sensibles",
+  "admins.manage": "Gérer les administrateurs",
+  "settings.manage": "Modifier les réglages"
+};
+const MATRIX_ROLES = ["finance", "risk", "support", "viewer"];
+
 type Admin = { username: string; display_name: string | null; role: string; is_active: boolean; last_login_at: string | null; locked_until: string | null; created_by: string | null; created_at: string };
 
 export default async function AdminsPage({ searchParams }: { searchParams?: { saved?: string; error?: string } }) {
+  await ensureRoleGrants();
   if (!can("admins.manage")) {
     return (
       <div>
@@ -21,6 +47,7 @@ export default async function AdminsPage({ searchParams }: { searchParams?: { sa
     );
   }
   const res = await q<Admin>(getSupabaseAdmin().from("admin_users").select("username, display_name, role, is_active, last_login_at, locked_until, created_by, created_at").order("created_at"));
+  const grants = currentGrants();
   const sessions = await countActiveSessions().catch(() => ({} as Record<string, number>));
 
   return (
@@ -85,6 +112,25 @@ export default async function AdminsPage({ searchParams }: { searchParams?: { sa
           <input id="ad-pass" name="password" type="password" className="wk-input" autoComplete="new-password" />
           <button type="submit" className="wk-submit-sm">Créer le compte</button>
         </form>
+      </Section>
+
+      <div id="droits" />
+      <Section title="Droits par rôle" hint="Lus dans la table admin_role_permissions de la base : ce sont les droits réellement appliqués, et non une copie dans le code. Le super-administrateur a tous les droits. Pour changer un droit, modifie cette table dans Supabase ; le changement s'applique en moins d'une minute, sans redéploiement. Si la base ne peut pas être lue, tous les rôles sauf super-administrateur sont bloqués.">
+        <TableWrap>
+          <thead><tr><Th>Droit</Th>{MATRIX_ROLES.map((r) => <Th key={r}>{ROLE_LABELS[r] ?? r}</Th>)}</tr></thead>
+          <tbody>
+            {Object.entries(PERMISSION_LABELS).map(([perm, label]) => (
+              <tr key={perm}>
+                <Td label="Droit">{label}<div className="wk-asset-sub">{perm}</div></Td>
+                {MATRIX_ROLES.map((r) => {
+                  const has = (grants[r] ?? []).includes(perm) || (grants[r] ?? []).includes("*");
+                  return <Td key={r} label={ROLE_LABELS[r] ?? r}>{has ? <Pill tone="ok">Oui</Pill> : <span className="wk-asset-sub">—</span>}</Td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </TableWrap>
+        {Object.keys(grants).length === 0 && <div className="wk-alert-bad">Les droits n'ont pas pu être lus dans la base : les rôles autres que super-administrateur sont bloqués.</div>}
       </Section>
     </div>
   );

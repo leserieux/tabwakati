@@ -1,3 +1,5 @@
+import { txTypeInfo, txTypeOptionsFromDb } from "@/modules/operations/tx-types";
+
 export const SUCCESS_STATUSES = ["completed", "succeeded", "success", "successful"];
 export const PENDING_STATUSES = ["pending", "processing"];
 
@@ -67,7 +69,7 @@ export async function applyTransactionSearch<T extends { or: any; ilike: any }>(
   return (builder as any).ilike("tx_hash", `%${q}%`);
 }
 
-/** Libellé en français pour chaque type de transaction observé en base. */
+/** Libellés de SECOURS (si la base est injoignable). Les vrais libellés viennent de la table transaction_types. */
 export const TX_TYPE_LABELS: Record<string, string> = {
   deposit: "Dépôt",
   withdrawal: "Retrait",
@@ -100,6 +102,12 @@ export const TX_TYPE_LABELS: Record<string, string> = {
   balance_adjustment: "Ajustement de solde"
 };
 
+/** Libellé d'un type : celui de la base (transaction_types) s'il est chargé, sinon le libellé de secours, sinon le code. */
 export function txTypeLabel(type: string): string {
-  return TX_TYPE_LABELS[type] || type;
+  return txTypeInfo(type)?.label ?? TX_TYPE_LABELS[type] ?? type;
+}
+
+/** Types proposés dans le filtre : ceux de la base, ou les libellés de secours si elle est injoignable. */
+export function txTypeOptions(): Array<[string, string]> {
+  return txTypeOptionsFromDb() ?? Object.entries(TX_TYPE_LABELS).sort((a, b) => a[1].localeCompare(b[1], "fr"));
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertCan } from "@/core/auth/session";
@@ -15,6 +16,7 @@ function str(fd: FormData, key: string): string {
 
 /** Gèle / restreint / réactive un compte. L'écriture (statut, historique, journal d'audit) est faite atomiquement par la fonction SQL. */
 export async function setAccountStatus(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("users.freeze");
   const userId = str(formData, "user_id");
   const status = str(formData, "status");
@@ -32,6 +34,7 @@ export async function setAccountStatus(formData: FormData) {
 }
 
 export async function addUserNote(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("users.notes");
   const userId = str(formData, "user_id");
   const note = str(formData, "note");

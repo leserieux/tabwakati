@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME } from "@/core/auth/token";
 import { verifySessionEdgeParsed } from "@/core/auth/edge";
 import { isSessionActiveEdge } from "@/core/auth/session-check-edge";
 import { hasPermission } from "@/core/auth/permissions";
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { requiredPermission } from "@/core/auth/page-access";
 import { clientIp, isIpAllowed, parseAllowlist } from "@/core/auth/access";
 
@@ -40,6 +41,7 @@ export async function middleware(req: NextRequest) {
   if (!session) return unauthenticated();
   if (session.sid && !(await isSessionActiveEdge(session.sid, process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY))) return unauthenticated();
 
+  await ensureRoleGrants(); // droits des rôles lus en base ; illisibles = tout refusé hors super-admin
   if (!hasPermission(session.role, requiredPermission(path))) {
     if (isApi) return NextResponse.json({ error: "Ton rôle ne permet pas cette opération." }, { status: 403 });
     const url = new URL("/dashboard/forbidden", req.url);

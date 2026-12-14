@@ -1,3 +1,4 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getRequestSession, unauthorized, forbidden, sessionCan } from "@/core/auth/guards";
@@ -18,6 +19,7 @@ function esc(v: string | number | null): string {
 export async function GET(req: NextRequest) {
   const session = getRequestSession(req);
   if (!session) return unauthorized();
+  await ensureRoleGrants();
   if (!sessionCan(session, "exports.run")) return forbidden("Ton rôle ne permet pas les exports.");
 
   const month = req.nextUrl.searchParams.get("month") || "";

@@ -1,15 +1,10 @@
-/** Rôles admin et permissions. Miroir de la table admin_role_permissions en base (la source de vérité côté dashboard). */
+/** Rôles admin et permissions. Les droits de chaque rôle viennent de la table admin_role_permissions (voir role-grants.ts). */
+import { currentGrants } from "@/core/auth/role-grants";
+
 export type Permission =
   | "dashboard.read" | "users.read" | "users.notes" | "users.freeze" | "users.limits"
   | "finance.read" | "finance.write" | "withdrawals.review" | "kyc.review" | "risk.manage"
   | "tasks.manage" | "push.send" | "audit.read" | "admins.manage" | "exports.run" | "settings.manage" | "approvals.decide" | "alerts.read" | "alerts.handle";
-
-const MAP: Record<string, readonly Permission[]> = {
-  finance: ["dashboard.read", "users.read", "finance.read", "finance.write", "withdrawals.review", "audit.read", "exports.run", "alerts.read", "alerts.handle"],
-  support: ["dashboard.read", "users.read", "users.notes", "tasks.manage", "push.send"],
-  risk: ["dashboard.read", "users.read", "users.notes", "users.freeze", "users.limits", "risk.manage", "kyc.review", "withdrawals.review", "audit.read", "exports.run", "alerts.read", "alerts.handle"],
-  viewer: ["dashboard.read", "users.read", "finance.read"]
-};
 
 export const ROLE_LABELS: Record<string, string> = {
   super_admin: "Super-admin",
@@ -25,8 +20,13 @@ export function isSuperAdmin(role: string | null | undefined): boolean {
   return role === "admin" || role === "super_admin";
 }
 
-export function hasPermission(role: string | null | undefined, permission: Permission): boolean {
+/**
+ * `granted` : permissions déjà connues du rôle (composants client, qui ne peuvent pas lire la base). Sans lui, on lit les
+ * droits chargés depuis la base (ensureRoleGrants). Rien de chargé = rien d'autorisé, hors super-admin.
+ */
+export function hasPermission(role: string | null | undefined, permission: Permission, granted?: readonly string[]): boolean {
   if (!role) return false;
   if (isSuperAdmin(role)) return true;
-  return MAP[role]?.includes(permission) ?? false;
+  const list = granted ?? currentGrants()[role] ?? [];
+  return list.includes(permission) || list.includes("*");
 }

@@ -84,6 +84,7 @@ export default async function AppVersionPage({ searchParams }: { searchParams: {
         </div>
       </Section>
 
+      <div id="informations-publiques" />
       <Section title="Informations publiques de l'application" hint="Lues par l'application et affichées aux utilisateurs (aide, conditions, confidentialité).">
         {missing.length > 0 && (
           <div className="wk-alert-warn">

@@ -20,6 +20,7 @@ export default async function WheelAuditPage({ searchParams }: { searchParams: {
   return (
     <div>
       <PageHeader title="Roue : ce qui devrait arriver contre ce qui arrive" subtitle="Rendement théorique de la roue configurée, comparé aux tours réellement joués, avec un test d'équité statistique." updatedAt={formatDateTime(new Date())} />
+      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour modifier le prix du tour : <a className="wk-link" href="/dashboard/games#reglages-roue">réglages de la roue</a>. Gains et probabilités des cases : <a className="wk-link" href="/dashboard/advanced#roue">Réglages avancés</a>.</div>
       <ErrorNote text={r.error ? `Certaines données sont indisponibles : ${r.error}` : null} />
       <PeriodTabs base="/dashboard/pnl/roue" periods={PERIODS} current={period} />
 

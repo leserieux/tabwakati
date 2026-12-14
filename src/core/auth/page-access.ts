@@ -40,6 +40,7 @@ const RULES: ReadonlyArray<readonly [prefix: string, permission: Permission]> = 
   ["/dashboard/pnl", "finance.read"],
   ["/dashboard/fees", "finance.read"],
   ["/dashboard/fee-settings", "finance.read"],
+  ["/dashboard/advanced", "finance.read"],
   ["/dashboard/credit", "finance.read"],
   ["/dashboard/futures", "finance.read"],
   ["/dashboard/games", "finance.read"],
@@ -94,6 +95,6 @@ export function hasExplicitRule(pathname: string): boolean {
   return p === "/dashboard" || matchRule(p) !== null;
 }
 
-export function canAccess(role: string | null | undefined, pathname: string): boolean {
-  return hasPermission(role, requiredPermission(pathname));
+export function canAccess(role: string | null | undefined, pathname: string, granted?: readonly string[]): boolean {
+  return hasPermission(role, requiredPermission(pathname), granted);
 }

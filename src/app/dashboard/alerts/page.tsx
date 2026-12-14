@@ -1,3 +1,4 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { can } from "@/core/auth/session";
 import { formatDateTime } from "@/core/format";
@@ -33,6 +34,7 @@ export default async function AlertsPage({ searchParams }: { searchParams?: { sa
   ]);
   const rows = [...active.rows].sort((a, b) => (SEVERITY[a.severity]?.rank ?? 9) - (SEVERITY[b.severity]?.rank ?? 9));
   const critical = rows.filter((a) => a.severity === "critical").length;
+  await ensureRoleGrants();
   const canHandle = can("alerts.handle");
 
   return (

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { SECTIONS, filterNav, pageIndex, resolveNav } from "@/core/nav-config";
+import { searchPages } from "@/core/page-search";
+import { canAccess } from "@/core/auth/page-access";
+import { SECTIONS, SETTING_LINKS, filterNav, pageIndex, resolveNav } from "@/core/nav-config";
 
 /** Pages du dashboard trouvées sur le disque (`page.tsx`), sous forme d'URL ; un segment dynamique [x] est retiré (la page fille garde la rubrique de sa mère). */
 function dashboardRoutes(dir = join(process.cwd(), "src/app/dashboard"), prefix = "/dashboard"): string[] {
@@ -97,7 +99,7 @@ describe("menu : une URL appartient à une seule rubrique", () => {
 describe("menu filtré par rôle", () => {
   it("le super-admin voit toutes les rubriques et toutes les pages", () => {
     expect(filterNav("super_admin").map((s) => s.key)).toEqual(SECTIONS.map((s) => s.key));
-    expect(pageIndex("super_admin").length).toBe(SECTIONS.reduce((n, s) => n + s.tabs.length, 0));
+    expect(pageIndex("super_admin").length).toBe(SECTIONS.reduce((n, s) => n + s.tabs.length, 0) + SETTING_LINKS.length);
   });
 
   it("le support n'a ni trésorerie, ni produits, ni WAKATI, ni finance", () => {
@@ -138,5 +140,28 @@ describe("Suppressions de compte", () => {
   it("la page est dans Clients", () => {
     expect(resolveNav("/dashboard/deletions").section?.key).toBe("clients");
     expect(resolveNav("/dashboard/deletions").tab?.label).toBe("Suppressions de compte");
+  });
+});
+
+describe("Réglages avancés", () => {
+  it("la page est dans Finance", () => {
+    expect(resolveNav("/dashboard/advanced").section?.key).toBe("finance");
+    expect(resolveNav("/dashboard/advanced").tab?.label).toBe("Réglages avancés");
+  });
+});
+
+describe("Réglages trouvables par la recherche", () => {
+  const pages = pageIndex("super_admin");
+  const find = (q: string) => searchPages(q, pages)[0]?.href;
+  it("le prix du tour de roue se trouve en tapant « prix tour » ou « spin »", () => {
+    expect(find("prix tour")).toBe("/dashboard/games#reglages-roue");
+    expect(find("spin")).toBe("/dashboard/games#reglages-roue");
+  });
+  it("chaque réglage pointe vers une page existante et permise au rôle", () => {
+    for (const l of SETTING_LINKS) expect(canAccess("super_admin", l.href.split("#")[0]), l.href).toBe(true);
+  });
+  it("un rôle sans accès à la trésorerie ne voit pas les réglages de frais", () => {
+    const support = pageIndex("support").map((p) => p.href);
+    expect(support.some((h) => h.startsWith("/dashboard/fee-settings"))).toBe(false);
   });
 });

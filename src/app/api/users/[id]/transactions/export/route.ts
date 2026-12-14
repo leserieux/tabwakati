@@ -1,3 +1,5 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/core/db/data";
 import { getRequestSession, unauthorized, forbidden, sessionCan } from "@/core/auth/guards";
@@ -13,8 +15,10 @@ function csvEscape(value: unknown): string {
 }
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  await ensureTxTypes();
   const session = getRequestSession(req);
   if (!session) return unauthorized();
+  await ensureRoleGrants();
   if (!sessionCan(session, "exports.run")) return forbidden("Ton rôle ne permet pas les exports.");
 
   const asset = req.nextUrl.searchParams.get("asset") || undefined;

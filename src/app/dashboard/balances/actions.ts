@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertCan } from "@/core/auth/session";
@@ -19,6 +20,7 @@ function go(path: string, key: "saved" | "error" | "pending", message: string): 
  * Passe par la barrière des actions sensibles : motif obligatoire, et double validation si ADMIN_DUAL_CONTROL=on.
  */
 export async function adjustBalance(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("finance.write");
   const returnTo = safeReturnPath(String(formData.get("return_to") ?? ""));
 

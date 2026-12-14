@@ -36,7 +36,7 @@ function range(errors: string[], label: string, v: number | null, min: number, m
 
 /** Section de la page (ancre) où revenir après l'enregistrement. */
 const ANCHOR: Record<string, string> = {
-  asset: "actifs", spread: "marges", country: "mobile-money", level: "niveaux", pool: "staking",
+  fx: "change", asset: "actifs", spread: "marges", country: "mobile-money", level: "niveaux", pool: "staking",
   stake_loan: "prets-staking", collateral: "prets-garantis", borrow: "prets-garantis",
   score_config: "prets-score", score_asset: "prets-score", futures: "futures"
 };
@@ -90,6 +90,13 @@ async function buildPlan(kind: string, fd: FormData): Promise<Plan | null> {
         table: "supported_assets", keyCol: "symbol", keyVal: symbol, patch, summary: `Marges de prix ${symbol}`, stamp: "none", errors,
         rpc: { fn: "fn_admin_set_spread", args: { p_symbol: symbol, p_achat_markup_pct: patch.achat_markup_pct, p_vente_markdown_pct: patch.vente_markdown_pct } }
       };
+    }
+    case "fx": {
+      const patch = { fiat_buy_rate: num(fd, "fiat_buy_rate"), fiat_sell_rate: num(fd, "fiat_sell_rate") };
+      range(errors, "Taux d'achat (FCFA pour 1 $)", patch.fiat_buy_rate, 1, 100000, "");
+      range(errors, "Taux de vente (FCFA pour 1 $)", patch.fiat_sell_rate, 1, 100000, "");
+      if (isNum(patch.fiat_buy_rate) && isNum(patch.fiat_sell_rate) && patch.fiat_sell_rate > patch.fiat_buy_rate) errors.push("Le taux de vente dépasse le taux d'achat : la plateforme perdrait de l'argent sur chaque aller-retour.");
+      return { table: "supported_assets", keyCol: "symbol", keyVal: "FCFA", patch, summary: "Taux de change du FCFA", stamp: "none", errors };
     }
     case "country": {
       const iso = str(fd, "iso_code");

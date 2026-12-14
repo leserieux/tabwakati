@@ -4,6 +4,7 @@ import { verifySessionToken, getSessionActor, getSessionRole, SESSION_COOKIE_NAM
 import DashboardShell from "@/components/dashboard-shell";
 import { loadNavBadges } from "@/core/nav-badges";
 import AlertBanner from "@/components/alert-banner";
+import { ensureRoleGrants, grantsOf } from "@/core/auth/role-grants";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const role = getSessionRole(token);
+  await ensureRoleGrants(); // droits des rôles lus en base (jamais en dur dans le code)
   const badges = await loadNavBadges(role);
-  return <DashboardShell actor={getSessionActor(token)} role={role} readOnly={role === "viewer"} badges={badges}><div><AlertBanner role={role} />{children}</div></DashboardShell>;
+  return <DashboardShell actor={getSessionActor(token)} role={role} grants={grantsOf(role)} readOnly={role === "viewer"} badges={badges}><div><AlertBanner role={role} />{children}</div></DashboardShell>;
 }

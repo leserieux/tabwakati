@@ -1,3 +1,4 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { formatDateTime, formatDate, formatNumber, shortId } from "@/core/format";
 import { PENDING_STATUSES, txTypeLabel, txStatusTone, txStatusLabel } from "@/modules/operations/transactions";
@@ -27,6 +28,7 @@ function ageLabel(iso: string, now: number): string {
  * Chaque bloc renvoie vers la page où l'on agit.
  */
 export default async function OperationsPage() {
+  await ensureTxTypes();
   const db = getSupabaseAdmin();
   const now = Date.now();
   const since24h = new Date(now - DAY).toISOString();

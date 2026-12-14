@@ -1,9 +1,10 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { formatDateTime, formatNumber, shortId } from "@/core/format";
 import { PageHeader, Section, TableWrap, Th, Td, Pill, Empty, ErrorNote } from "@/components/ui";
 import { FailureNote } from "@/components/failure-note";
 import {
-  TX_TYPE_LABELS,
+  txTypeOptions,
   txTypeLabel,
   txStatusTone,
   txStatusLabel,
@@ -31,13 +32,13 @@ type TxRow = {
   metadata: unknown;
 };
 
-const TYPE_OPTIONS = Object.entries(TX_TYPE_LABELS).sort((a, b) => a[1].localeCompare(b[1], "fr"));
 
 export default async function TransactionsPage({
   searchParams
 }: {
   searchParams: TxFilters & { page?: string };
 }) {
+  await ensureTxTypes();
   const db = getSupabaseAdmin();
   const page = Math.max(1, Number(searchParams.page) || 1);
   const from = (page - 1) * PAGE_SIZE;
@@ -100,7 +101,7 @@ export default async function TransactionsPage({
             <label className="wk-label" htmlFor="type">Type</label>
             <select id="type" name="type" defaultValue={searchParams.type || ""} className="wk-input" style={{ width: 190 }}>
               <option value="">Tous</option>
-              {TYPE_OPTIONS.map(([code, label]) => (
+              {txTypeOptions().map(([code, label]) => (
                 <option key={code} value={code}>{label}</option>
               ))}
             </select>

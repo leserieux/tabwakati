@@ -7,6 +7,7 @@ export const SENSITIVE_ACTIONS = {
   "futures.force_close_all": "Fermer toutes les positions futures",
   "futures.config": "Changer les réglages futures (frais, marges, plafonds)",
   "fees.update": "Modifier les frais de la plateforme",
+  "advanced.update": "Modifier les niveaux, la roue, le score, les alertes, les règles de burn ou les messages de paiement",
   "growth.update": "Changer la distribution Telegram et la croissance (dépenses en WAKATI)",
   "wakati.burn_now": "Lancer un passage de burn maintenant",
   "wakati.burn_settings": "Changer les réglages du burn",

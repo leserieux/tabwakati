@@ -1,3 +1,5 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { getSupabaseAdmin, q, loadPrices } from "@/core/db/data";
 import { loadUserPerformance } from "@/modules/users/user-performance";
 import { loadUserWindowSummaries } from "@/modules/users/user-analytics";
@@ -85,6 +87,8 @@ type RiskFlagRow = {
 };
 
 export default async function UserDetailPage({ params, searchParams }: { params: { id: string }; searchParams?: { asset?: string; saved?: string; error?: string; pending?: string } }) {
+  await ensureTxTypes();
+  await ensureRoleGrants();
   const futuresPromise = loadUserFutures(params.id);
   const db = getSupabaseAdmin();
   const selectedAsset = (searchParams?.asset || "").trim();

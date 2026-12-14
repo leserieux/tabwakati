@@ -11,7 +11,7 @@ import { searchPages } from "@/core/page-search";
  * Recherche de page (bouton du menu ou Ctrl/Cmd + K) : on tape quelques lettres, on va à la page.
  * Sans saisie, la liste propose les rubriques. Navigation au clavier : ↑ ↓ Entrée Échap.
  */
-export default function PageSearch({ role = null }: { role?: string | null }) {
+export default function PageSearch({ role = null, grants }: { role?: string | null; grants?: string[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -19,8 +19,8 @@ export default function PageSearch({ role = null }: { role?: string | null }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const pages = useMemo(() => pageIndex(role), [role]);
-  const sections = useMemo<PageEntry[]>(() => filterNav(role).map((s) => ({ href: s.tabs[0].href, label: s.label, section: "Rubrique", keywords: "" })), [role]);
+  const pages = useMemo(() => pageIndex(role, grants), [role, grants]);
+  const sections = useMemo<PageEntry[]>(() => filterNav(role, grants).map((s) => ({ href: s.tabs[0].href, label: s.label, section: "Rubrique", keywords: "" })), [role, grants]);
   const typed = query.trim().length > 0;
   const results = typed ? searchPages(query, pages) : sections;
 

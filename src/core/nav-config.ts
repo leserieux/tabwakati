@@ -72,6 +72,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "finance", label: "Finance", icon: "percent", tabs: [
     { href: "/dashboard/pnl", label: "Résultat (P&L)", exact: true, keywords: "p&l pnl profit benefice revenus compte de resultat marge" },
     { href: "/dashboard/fees", label: "Frais", keywords: "commissions frais prelevements" },
+    { href: "/dashboard/advanced", label: "Réglages avancés", keywords: "niveaux xp recompenses roue cases probabilites score points alertes seuils burn regles messages erreurs paiement" },
     { href: "/dashboard/fee-settings", label: "Réglage des frais", keywords: "frais reglages commissions retrait swap p2p marge spread penalite interets taux modifier tarifs" },
     { href: "/dashboard/pnl/depots", label: "Revenus des dépôts", keywords: "marge depots revenus conversion" }
   ] },
@@ -106,19 +107,53 @@ export function resolveNav(pathname: string): { section: Section | null; tab: Ta
   return best ?? { section: null, tab: null };
 }
 
+
+/**
+ * Réglages précis, trouvables par la recherche (Ctrl+K) même s'ils sont rangés dans une page de produit ou de réglages.
+ * « Où change-t-on le prix du tour de roue ? » : on tape « prix tour » et on arrive à la carte, pas seulement à la page.
+ */
+export interface SettingLink { href: string; label: string; keywords: string }
+export const SETTING_LINKS: readonly SettingLink[] = [
+  { href: "/dashboard/games#reglages-roue", label: "Prix du spin (tour de roue payant)", keywords: "spin cout tour payant prix roue fortune tours gratuits par jour jackpot streak" },
+  { href: "/dashboard/advanced#roue", label: "Cases de la roue : gains et probabilités", keywords: "roue segments cases gain probabilite jackpot recompense" },
+  { href: "/dashboard/games#reglages-prediction", label: "Gain des paris de prédiction", keywords: "prediction multiplicateur mise paris gain duree" },
+  { href: "/dashboard/advanced#niveaux", label: "Niveaux : XP, avantages et cadeaux", keywords: "niveaux xp recompenses cadeau passage de niveau remise bonus" },
+  { href: "/dashboard/fee-settings#actifs", label: "Frais de retrait, P2P et swap par actif", keywords: "frais retrait transfert p2p swap commission pourcentage fixe" },
+  { href: "/dashboard/fee-settings#marges", label: "Marges d'achat et de vente", keywords: "spread marge achat vente prix markup" },
+  { href: "/dashboard/fee-settings#change", label: "Taux de change du FCFA", keywords: "fcfa dollar taux achat vente change fiat" },
+  { href: "/dashboard/fee-settings#mobile-money", label: "Frais de retrait Mobile Money par pays", keywords: "mobile money pays retrait frais campay pawapay" },
+  { href: "/dashboard/fee-settings#niveaux", label: "Remise sur les frais de retrait par niveau", keywords: "remise niveau retrait frais reduction" },
+  { href: "/dashboard/fee-settings#staking", label: "Frais de retrait anticipé du staking", keywords: "staking deblocage anticipe instant unstake pool bloque penalite" },
+  { href: "/dashboard/fee-settings#prets-staking", label: "Frais des prêts sur staking", keywords: "pret staking ouverture prolongation origination" },
+  { href: "/dashboard/fee-settings#prets-garantis", label: "Prêts garantis : pénalité de liquidation et intérêt", keywords: "pret garanti collateral liquidation penalite interet apr" },
+  { href: "/dashboard/fee-settings#prets-score", label: "Prêts sur score : frais et intérêt", keywords: "pret score credit prolongation interet" },
+  { href: "/dashboard/fee-settings#futures", label: "Frais des futures", keywords: "futures ouverture fermeture periodique funding" },
+  { href: "/dashboard/growth#drops", label: "Drops Telegram : budget et montants en WAKATI", keywords: "telegram canal drops budget quotidien wakati gagnants airdrop distribution couper" },
+  { href: "/dashboard/growth#croissance", label: "Preuves sociales et relances", keywords: "croissance preuves recap relances nudges hebdomadaire" },
+  { href: "/dashboard/growth#promos", label: "Messages promo du bot Telegram", keywords: "promos bot messages canal" },
+  { href: "/dashboard/advanced#burn", label: "Règles de burn par source", keywords: "burn bruler pourcentage jeux frais ventes" },
+  { href: "/dashboard/advanced#score", label: "Points de score par action", keywords: "score points credit swap depot" },
+  { href: "/dashboard/advanced#alertes", label: "Seuils des alertes", keywords: "alertes seuil tolerance ecart fenetre" },
+  { href: "/dashboard/advanced#messages", label: "Messages d'erreur de paiement", keywords: "erreur paiement message utilisateur echec texte" },
+  { href: "/dashboard/app#informations-publiques", label: "Email du support et liens légaux", keywords: "support email conditions confidentialite politique cgu legal" },
+  { href: "/dashboard/admins#droits", label: "Droits par rôle", keywords: "roles permissions droits acces admin" }
+];
+
 /**
  * Menu visible pour un rôle : les onglets non permis disparaissent, une rubrique sans aucun onglet permis disparaît.
  * (L'accès réel est refusé par le middleware ; ceci n'est que l'affichage.)
  */
-export function filterNav(role: string | null | undefined): Section[] {
+export function filterNav(role: string | null | undefined, granted?: readonly string[]): Section[] {
   return SECTIONS.flatMap((section) => {
-    const tabs = section.tabs.filter((t) => canAccess(role, t.href));
+    const tabs = section.tabs.filter((t) => canAccess(role, t.href, granted));
     return tabs.length > 0 ? [{ ...section, tabs }] : [];
   });
 }
 
 /** Toutes les pages visibles pour un rôle, à plat : alimente la recherche de page (Ctrl+K). */
 export interface PageEntry { href: string; label: string; section: string; keywords: string }
-export function pageIndex(role: string | null | undefined): PageEntry[] {
-  return filterNav(role).flatMap((s) => s.tabs.map((t) => ({ href: t.href, label: t.label, section: s.label, keywords: t.keywords ?? "" })));
+export function pageIndex(role: string | null | undefined, granted?: readonly string[]): PageEntry[] {
+  const tabs = filterNav(role, granted).flatMap((s) => s.tabs.map((t) => ({ href: t.href, label: t.label, section: s.label, keywords: t.keywords ?? "" })));
+  const settings = SETTING_LINKS.filter((l) => canAccess(role, l.href.split("#")[0], granted)).map((l) => ({ href: l.href, label: l.label, section: "Réglage", keywords: l.keywords }));
+  return [...tabs, ...settings];
 }

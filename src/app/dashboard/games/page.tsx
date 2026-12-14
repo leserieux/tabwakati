@@ -131,6 +131,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
   return (
     <div>
       <PageHeader title="Jeux" subtitle="Roue de la fortune et prédictions de prix : volumes, RTP réel et anomalies de distribution." updatedAt={formatDateTime(new Date())} />
+      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour changer le prix du tour de roue, les tours gratuits, le jackpot ou le gain des paris : <a className="wk-link" href="#reglages-roue">réglages de la roue</a> · <a className="wk-link" href="#reglages-prediction">réglages des prédictions</a> (en bas de cette page). Les cases de la roue (gains et probabilités) sont dans <a className="wk-link" href="/dashboard/advanced#roue">Réglages avancés</a>.</div>
       <SettingsMessages searchParams={searchParams} />
       <ErrorNote text={errors ? `Certaines données n'ont pas pu être lues : ${errors}` : null} />
 
@@ -281,7 +282,8 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
         </Section>
       )}
 
-      <Section title="Réglages des jeux" hint="Roue de la fortune et prédictions de prix. Chaque carte s'enregistre séparément.">
+      <div id="reglages"><Section title="Réglages des jeux" hint="Roue de la fortune et prédictions de prix. Chaque carte s'enregistre séparément.">
+      <div id="reglages-roue" />
       {w ? (
         <SettingsCard returnTo={RETURN} title="Roue de la fortune" hint="Spins gratuits, coût des spins payants et jackpot." updatedAt={fmtUpdated(w.updated_at)} action={updateWheelConfig}>
           <Field label="Spins gratuits / jour" name="free_spins_daily" step="1" defaultValue={w.free_spins_daily} />
@@ -297,6 +299,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
         <div className="wk-alert-bad">Section Roue de la fortune : aucune ligne trouvée dans wheel_config (id=1).</div>
       )}
 
+      <div id="reglages-prediction" />
       {p ? (
         <SettingsCard returnTo={RETURN} title="Prédictions" hint={`Mises et gains pour le jeu de prédiction sur ${p.asset_name || p.asset_symbol}.`} updatedAt={fmtUpdated(p.updated_at)} action={updatePredictionConfig}>
           <Field label="Mise fixe (WAKATI)" name="bet_amount" defaultValue={p.bet_amount} />
@@ -312,7 +315,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
         <div className="wk-alert-bad">Section Prédictions : aucune ligne trouvée dans prediction_config (id=1).</div>
       )}
 
-      </Section>
+      </Section></div>
     </div>
   );
 }

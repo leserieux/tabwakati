@@ -1,3 +1,5 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/core/db/data";
 import { getRequestSession, unauthorized, forbidden, sessionCan } from "@/core/auth/guards";
@@ -15,9 +17,11 @@ function csvEscape(v: unknown): string {
 }
 
 export async function GET(req: NextRequest) {
+  await ensureTxTypes();
   // Cette route n'est pas sous /dashboard : le middleware ne la protège pas, on vérifie donc la session ici.
   const session = getRequestSession(req);
   if (!session) return unauthorized();
+  await ensureRoleGrants();
   if (!sessionCan(session, "exports.run")) return forbidden("Ton rôle ne permet pas les exports.");
 
   const params = req.nextUrl.searchParams;

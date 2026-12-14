@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertCan } from "@/core/auth/session";
@@ -22,6 +23,7 @@ function done(ok: boolean, msg: string): never {
 }
 
 export async function createAdmin(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("admins.manage");
   const username = str(formData, "username").toLowerCase();
   const role = str(formData, "role");
@@ -40,6 +42,7 @@ export async function createAdmin(formData: FormData) {
 }
 
 export async function setAdminActive(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("admins.manage");
   const username = str(formData, "username");
   const active = str(formData, "active") === "true";
@@ -53,6 +56,7 @@ export async function setAdminActive(formData: FormData) {
 }
 
 export async function resetAdminPassword(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("admins.manage");
   const username = str(formData, "username");
   const password = String(formData.get("password") ?? "");
@@ -68,6 +72,7 @@ export async function resetAdminPassword(formData: FormData) {
 
 /** Déconnecte un administrateur de tous ses appareils. */
 export async function revokeAdminSessions(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("admins.manage");
   const username = str(formData, "username");
   if (!username) done(false, "Compte manquant.");

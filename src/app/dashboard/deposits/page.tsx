@@ -1,3 +1,4 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { can } from "@/core/auth/session";
 import { formatDateTime, formatNumber } from "@/core/format";
 import { loadDepositsToReview } from "@/modules/operations/deposit-review";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 /** Dépôts restés en échec ou en attente : vérifier chez le fournisseur, puis créditer en un clic (avec motif). */
 export default async function DepositsToReviewPage({ searchParams }: { searchParams?: { saved?: string; error?: string; pending?: string } }) {
   const { rows, error } = await loadDepositsToReview();
+  await ensureRoleGrants();
   const writable = can("finance.write");
   const failed = rows.filter((r) => r.status === "failed");
   const stuck = rows.filter((r) => r.stuck);

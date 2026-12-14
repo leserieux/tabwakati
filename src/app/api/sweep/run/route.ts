@@ -1,3 +1,4 @@
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestSession, unauthorized, forbidden, canWrite, sessionCan } from "@/core/auth/guards";
 import { evaluateGate } from "@/core/approvals/gate";
@@ -13,6 +14,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const session = getRequestSession(req);
   if (!session) return unauthorized();
+  await ensureRoleGrants();
   if (!sessionCan(session, "finance.read")) return forbidden("Ton rôle ne permet pas d'accéder à la collecte des dépôts.");
 
   const body = await req.json().catch(() => ({}));

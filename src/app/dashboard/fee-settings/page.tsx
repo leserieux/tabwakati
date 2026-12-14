@@ -46,7 +46,8 @@ function SaveCell({ form, kind, hidden }: { form: string; kind: string; hidden: 
 
 export default async function FeeSettingsPage({ searchParams }: { searchParams: SP }) {
   const db = getSupabaseAdmin();
-  const [assets, countries, levels, pools, stakeLoan, collateral, borrow, scoreCfg, scoreAssets, futures, wheel, prediction] = await Promise.all([
+  const [fx, assets, countries, levels, pools, stakeLoan, collateral, borrow, scoreCfg, scoreAssets, futures, wheel, prediction] = await Promise.all([
+    q<any>(db.from("supported_assets").select("symbol, fiat_buy_rate, fiat_sell_rate").eq("symbol", "FCFA").limit(1)),
     q<any>(db.from("supported_assets").select("symbol, name, is_active, withdraw_fee, withdraw_fee_percentage, transfer_fee_percentage, swap_fee_percentage, achat_markup_pct, vente_markdown_pct").order("symbol")),
     q<any>(db.from("payment_countries").select("iso_code, name, currency_code, withdraw_fee, withdraw_fee_percentage, withdraw_enabled, is_active").order("sort_order")),
     q<any>(db.from("user_levels_config").select("level, name, benefits").order("level")),
@@ -62,6 +63,8 @@ export default async function FeeSettingsPage({ searchParams }: { searchParams: 
   ]);
 
   const loadErrors = [assets, countries, levels, pools, stakeLoan, collateral, borrow, scoreCfg, scoreAssets, futures].map((r) => r.error).filter(Boolean);
+  const fxRow = fx.rows[0];
+  const fxSpread = fxRow && Number(fxRow.fiat_buy_rate) > 0 ? ((Number(fxRow.fiat_buy_rate) - Number(fxRow.fiat_sell_rate)) / Number(fxRow.fiat_buy_rate)) * 100 : null;
   const sk = stakeLoan.rows[0], sc = scoreCfg.rows[0], fu = futures.rows[0], wh = wheel.rows[0], pr = prediction.rows[0];
   const discounts = levels.rows.map((l) => Number(l.benefits?.withdrawal_fee_discount)).filter((v) => Number.isFinite(v));
   const dailyFee = fu && Number(fu.fee_interval_seconds) > 0 ? (Number(fu.fee_rate_pct) * 86400) / Number(fu.fee_interval_seconds) : 0;
@@ -73,6 +76,7 @@ export default async function FeeSettingsPage({ searchParams }: { searchParams: 
     { name: "Remise sur les frais de retrait", when: "Selon le niveau de l'utilisateur", value: discounts.length ? `${fmt(Math.min(...discounts))} à ${fmt(Math.max(...discounts))} %` : "aucune", href: "#niveaux" },
     { name: "Transfert P2P", when: "À chaque transfert entre utilisateurs", value: pctRange(nums(assets.rows, "transfer_fee_percentage")), href: "#actifs" },
     { name: "Swap (échange)", when: "À chaque échange entre deux actifs", value: pctRange(nums(assets.rows, "swap_fee_percentage")), href: "#actifs" },
+    { name: "Taux de change du FCFA", when: "Échanges entre FCFA et les autres actifs : l'écart achat/vente est la marge", value: fxRow ? `Achat ${fmt(fxRow.fiat_buy_rate, 2)} · Vente ${fmt(fxRow.fiat_sell_rate, 2)} FCFA pour 1 $` : "—", href: "#change" },
     { name: "Marges d'achat et de vente", when: "Intégrées au prix quand l'utilisateur achète ou vend un actif", value: `Achat ${pctRange(nums(assets.rows, "achat_markup_pct"))} · Vente ${pctRange(nums(assets.rows, "vente_markdown_pct"))}`, href: "#marges" },
     { name: "Achat de WAKATI", when: "À chaque achat de WAKATI avec un autre actif", value: "0,5 % (fixé dans la base, non réglable ici)", href: "#non-reglables" },
     { name: "Retrait anticipé du staking", when: "Si l'utilisateur sort d'un plan avant la fin du blocage", value: pctRange(nums(pools.rows, "instant_unstake_fee_percent")), href: "#staking" },
@@ -125,6 +129,18 @@ export default async function FeeSettingsPage({ searchParams }: { searchParams: 
               })}
             </tbody>
           </TableWrap>
+        </Section>
+      </div>
+
+      <div id="change">
+        <Section title="Taux de change du FCFA" hint="Utilisé quand un utilisateur échange du FCFA contre un autre actif, et inversement. Le taux d'achat est ce que paie l'utilisateur pour 1 $ ; le taux de vente est ce qu'il reçoit pour 1 $. L'écart entre les deux est la marge de la plateforme.">
+          {fxRow ? (
+            <SettingsCard title="FCFA ↔ dollar" hint={fxSpread !== null ? `Écart actuel : ${fmt(fxSpread)} % entre le taux d'achat et le taux de vente.` : undefined} action={updateFees} requireReason>
+              <input type="hidden" name="kind" value="fx" />
+              <Field label="Taux d'achat (FCFA pour 1 $)" name="fiat_buy_rate" defaultValue={fxRow.fiat_buy_rate} />
+              <Field label="Taux de vente (FCFA pour 1 $)" name="fiat_sell_rate" defaultValue={fxRow.fiat_sell_rate} />
+            </SettingsCard>
+          ) : <div className="wk-empty">Actif FCFA introuvable.</div>}
         </Section>
       </div>
 

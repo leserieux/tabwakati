@@ -1,3 +1,4 @@
+import { ensureTxTypes } from "@/modules/operations/tx-types";
 import { getSupabaseAdmin, loadPrices, q } from "@/core/db/data";
 import { loadSolvencyLines } from "@/modules/treasury/solvency";
 import { loadStakingPlanData } from "@/modules/treasury/staking-plan-data";
@@ -20,6 +21,7 @@ type TxRow = { id: string; user_id: string; type: string; amount: number; status
  * derniers mouvements. Les pages de détail (Réserve de retrait, Collecte, Plan staking…) restent à un clic.
  */
 export default async function AssetPage({ params }: { params: { symbol: string } }) {
+  await ensureTxTypes();
   const symbol = decodeURIComponent(params.symbol);
   const prices = await loadPrices();
   const [{ crypto, mobile, error }, staking] = await Promise.all([loadSolvencyLines(prices), loadStakingPlanData()]);

@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureRoleGrants } from "@/core/auth/role-grants";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertCan } from "@/core/auth/session";
@@ -26,6 +27,7 @@ type RpcResult = { success?: boolean; error?: string; approval?: { id: string; a
 
 /** Valide une demande ET l'exécute tout de suite (le validateur est celui qui lance l'action : une seule prise en charge possible). */
 export async function approveRequest(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("approvals.decide");
   const id = readId(formData);
   const actor = getCurrentActor();
@@ -45,6 +47,7 @@ export async function approveRequest(formData: FormData) {
 }
 
 export async function rejectRequest(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("approvals.decide");
   const { data, error } = await getSupabaseAdmin().rpc("fn_admin_decide_approval", { p_id: readId(formData), p_decision: "reject", p_note: String(formData.get("note") ?? ""), p_actor: getCurrentActor() });
   const res = data as RpcResult;
@@ -53,6 +56,7 @@ export async function rejectRequest(formData: FormData) {
 }
 
 export async function cancelRequest(formData: FormData) {
+  await ensureRoleGrants();
   assertCan("approvals.decide");
   const { data, error } = await getSupabaseAdmin().rpc("fn_admin_cancel_approval", { p_id: readId(formData), p_actor: getCurrentActor() });
   const res = data as RpcResult;
