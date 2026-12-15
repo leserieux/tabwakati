@@ -7,6 +7,12 @@ type AdminClient = SupabaseClient<any, "public", any>;
 let cached: { id: string; client: AdminClient } | null = null;
 
 /**
+ * Chaque lecture de la base est faite « no-store » : Next.js garde sinon en cache les réponses de fetch (le client
+ * Supabase en utilise un), et la console peut afficher des chiffres périmés, différents d'une carte à l'autre.
+ */
+const noStoreFetch = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" });
+
+/**
  * Client Supabase avec la clé service_role (accès complet, RLS ignoré).
  * ATTENTION : server-only. Ne jamais l'importer dans un composant client ("use client") ni l'exposer au navigateur.
  *
@@ -21,7 +27,7 @@ export function getSupabaseAdmin(): AdminClient {
   }
   const id = `${url}|${key}`;
   if (!cached || cached.id !== id) {
-    cached = { id, client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) };
+    cached = { id, client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: noStoreFetch } }) };
   }
   return cached.client;
 }

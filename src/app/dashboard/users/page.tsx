@@ -1,6 +1,6 @@
 import { getSupabaseAdmin, q, fetchAll } from "@/core/db/data";
 import { loadUserAssetSummaries } from "@/modules/treasury/assets";
-import { formatCompactNumber, formatDateTime, shortId } from "@/core/format";
+import { formatCompactNumber, formatDateTime, formatUsd, shortId } from "@/core/format";
 import { Empty, ErrorNote, PageHeader, Pill, Section, TableWrap, Td, Th } from "@/components/ui";
 
 export const runtime = "nodejs";
@@ -47,7 +47,7 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
   if (term) query = query.or(`username.ilike.%${term}%,email.ilike.%${term}%`);
 
   const since7dIso = new Date(Date.now() - 7 * DAY).toISOString();
-  const [usersRes, balances, assets, allUsers, new7dRes, emailRes, kycRes, activeTx, botUsers, tgLinks] = await Promise.all([
+  const [usersRes, balances, assets, allUsers, new7dRes, emailRes, kycRes, activeTx, botUsers, tgLinks, authRes] = await Promise.all([
     query,
     fetchAll<BalanceRow>((a, b) => db.from("user_balances").select("user_id, available_balance, staking_balance, pending_balance").order("id").range(a, b)),
     loadUserAssetSummaries(),
@@ -61,13 +61,16 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
     // Comptes créés par le bot Telegram et jamais liés à un compte de l'app (quand un compte est lié, il devient un compte « web »).
     q<{ id: string }>(db.from("users").select("id").eq("account_origin", "telegram")),
     // Liaisons Telegram (table minuscule) : pour marquer les comptes de l'app liés à Telegram et afficher @pseudo des comptes bot.
-    q<{ user_id: string; telegram_username: string | null }>(db.from("telegram_links").select("user_id, telegram_username"))
+    q<{ user_id: string; telegram_username: string | null }>(db.from("telegram_links").select("user_id, telegram_username")),
+    // Comptes d'authentification (Supabase Auth) : plus nombreux que les profils quand des inscrits n'ont pas fini leur inscription.
+    db.auth.admin.listUsers({ page: 1, perPage: 1 }).then((r) => ({ total: (r.data as { total?: number } | null)?.total ?? null, error: r.error?.message })).catch((e: Error) => ({ total: null as number | null, error: e.message }))
   ]);
 
   // Dernière activité réelle (dernière transaction) des comptes affichés.
   const pageIds = ((usersRes.data || []) as UserRow[]).map((u) => u.id);
-  const activityRes = pageIds.length ? await q<{ id: string; last_activity_at: string | null }>(db.from("admin_users_overview").select("id, last_activity_at").in("id", pageIds)) : { rows: [] as { id: string; last_activity_at: string | null }[], error: undefined };
+  const activityRes = pageIds.length ? await q<{ id: string; last_activity_at: string | null; portfolio_value_usd: number | null; assets_with_balance: number | null }>(db.from("admin_users_overview").select("id, last_activity_at, portfolio_value_usd, assets_with_balance").in("id", pageIds)) : { rows: [] as { id: string; last_activity_at: string | null }[], error: undefined };
   const lastActivity = new Map(activityRes.rows.map((r) => [r.id, r.last_activity_at]));
+  const valueOf = new Map(activityRes.rows.map((r) => [r.id, r]));
   const tgByUser = new Map(tgLinks.rows.map((l) => [l.user_id, l.telegram_username]));
 
   const rows = (usersRes.data || []) as UserRow[];
@@ -90,6 +93,9 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
   const new7d = new7dRes.count ?? 0;
   const emailConfirmed = emailRes.count ?? 0;
   const kycCount = kycRes.count ?? 0;
+  const totalValueUsd = assets.rows.reduce((t, a) => t + (a.valueUsd ?? 0), 0);
+  const authTotal = authRes.total;
+  const withoutProfile = authTotal !== null ? Math.max(0, authTotal - globalTotal) : null;
 
   function pageHref(nextPage: number) {
     const params = new URLSearchParams();
@@ -119,6 +125,8 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
         <StatCard label="Bot Telegram seul" value={formatCompactNumber(botCount)} sub={`Compte non lié à l'app · ${botActive7d} actif(s) 7j`} />
         <StatCard label="Actifs 7j" value={formatCompactNumber(active7d)} sub={`Au moins une transaction (dont ${botActive7d} bot seul)`} />
         <StatCard label="Nouveaux 7j" value={formatCompactNumber(new7d)} sub="Comptes créés" />
+        <StatCard label="Soldes des clients" value={formatUsd(totalValueUsd)} sub={`${balanceUsers.size} client(s) avec un solde · tous actifs valorisés`} />
+        <StatCard label="Écart Auth − profils" value={withoutProfile === null ? "—" : formatCompactNumber(withoutProfile)} sub={authTotal === null ? "Comptes d'authentification indisponibles" : `${formatCompactNumber(authTotal)} comptes d'authentification pour ${formatCompactNumber(globalTotal)} profils`} />
         <StatCard label="Email confirmé" value={formatCompactNumber(emailConfirmed)} sub={`Comptes de l'app · KYC : ${kycCount} dossier(s)`} />
       </div>
 
@@ -154,7 +162,7 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
                   <Td label="Pays">{user.country_code || "—"}</Td>
                   <Td label="Créé le">{user.created_at ? formatDateTime(new Date(user.created_at)) : "—"}</Td>
                   <Td label="Profil"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{botOnly && <Pill tone="warn">Bot seul</Pill>}{!botOnly && tgByUser.has(user.id) && <Pill tone="info">Lié Telegram</Pill>}{!botOnly && user.email_confirmed && <Pill tone="ok">Email</Pill>}{user.profile_completed && <Pill tone="info">Profil</Pill>}{user.is_verified && <Pill tone="ok">Vérifié</Pill>}</div></Td>
-                  <Td label="Solde">{balanceUsers.has(user.id) ? <Pill tone="info">Actifs détenus</Pill> : <span className="wk-asset-sub">Aucun solde</span>}</Td>
+                  <Td label="Solde">{balanceUsers.has(user.id) ? <><div className="wk-asset">{formatUsd(Number(valueOf.get(user.id)?.portfolio_value_usd ?? 0))}</div><div className="wk-asset-sub">{valueOf.get(user.id)?.assets_with_balance ?? "?"} actif(s) détenu(s)</div></> : <span className="wk-asset-sub">Aucun solde</span>}</Td>
                   <Td label="Statut">{recent ? <Pill tone="ok">Actif</Pill> : <Pill tone="warn">Inactif</Pill>}<div className="wk-asset-sub">{last ? `Dernière transaction : ${formatDateTime(new Date(last))}` : "Aucune transaction"}</div></Td>
                 </tr>;
               })}</tbody>

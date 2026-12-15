@@ -6,6 +6,8 @@ import { loadNavBadges } from "@/core/nav-badges";
 import AlertBanner from "@/components/alert-banner";
 import { ensureRoleGrants, grantsOf } from "@/core/auth/role-grants";
 
+export const dynamic = "force-dynamic";
+
 export const runtime = "nodejs";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
