@@ -91,13 +91,13 @@ export function ReasonField({ id = "reason" }: { id?: string }) {
   );
 }
 
-export function SettingsCard({ title, hint, updatedAt, headerExtra, action, returnTo, requireReason = false, children }: { title: string; hint: string; updatedAt?: string | null; headerExtra?: React.ReactNode; action: (formData: FormData) => void; returnTo?: string; requireReason?: boolean; children: React.ReactNode }) {
+export function SettingsCard({ title, hint, updatedAt, headerExtra, action, returnTo, requireReason = false, children }: { title: string; hint?: string; updatedAt?: string | null; headerExtra?: React.ReactNode; action: (formData: FormData) => void; returnTo?: string; requireReason?: boolean; children: React.ReactNode }) {
   return (
     <div className="wk-settings-card">
       <div className="wk-settings-head">
         <div>
           <h3 className="wk-settings-title">{title}</h3>
-          <p className="wk-settings-hint">{hint}</p>
+          {hint && <p className="wk-settings-hint">{hint}</p>}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           {updatedAt && <span className="wk-strip-sub">Modifié le {updatedAt}</span>}

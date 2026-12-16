@@ -63,12 +63,12 @@ export default async function UsersPage({ searchParams }: { searchParams: { q?: 
     // Liaisons Telegram (table minuscule) : pour marquer les comptes de l'app liés à Telegram et afficher @pseudo des comptes bot.
     q<{ user_id: string; telegram_username: string | null }>(db.from("telegram_links").select("user_id, telegram_username")),
     // Comptes d'authentification (Supabase Auth) : plus nombreux que les profils quand des inscrits n'ont pas fini leur inscription.
-    db.auth.admin.listUsers({ page: 1, perPage: 1 }).then((r) => ({ total: (r.data as { total?: number } | null)?.total ?? null, error: r.error?.message })).catch((e: Error) => ({ total: null as number | null, error: e.message }))
+    db.auth.admin.listUsers({ page: 1, perPage: 1 }).then((r: { data: unknown; error: { message: string } | null }) => ({ total: (r.data as unknown as { total?: number } | null)?.total ?? null, error: r.error?.message })).catch((e: Error) => ({ total: null as number | null, error: e.message }))
   ]);
 
   // Dernière activité réelle (dernière transaction) des comptes affichés.
   const pageIds = ((usersRes.data || []) as UserRow[]).map((u) => u.id);
-  const activityRes = pageIds.length ? await q<{ id: string; last_activity_at: string | null; portfolio_value_usd: number | null; assets_with_balance: number | null }>(db.from("admin_users_overview").select("id, last_activity_at, portfolio_value_usd, assets_with_balance").in("id", pageIds)) : { rows: [] as { id: string; last_activity_at: string | null }[], error: undefined };
+  const activityRes = pageIds.length ? await q<{ id: string; last_activity_at: string | null; portfolio_value_usd: number | null; assets_with_balance: number | null }>(db.from("admin_users_overview").select("id, last_activity_at, portfolio_value_usd, assets_with_balance").in("id", pageIds)) : { rows: [] as { id: string; last_activity_at: string | null; portfolio_value_usd: number | null; assets_with_balance: number | null }[], error: undefined };
   const lastActivity = new Map(activityRes.rows.map((r) => [r.id, r.last_activity_at]));
   const valueOf = new Map(activityRes.rows.map((r) => [r.id, r]));
   const tgByUser = new Map(tgLinks.rows.map((l) => [l.user_id, l.telegram_username]));
