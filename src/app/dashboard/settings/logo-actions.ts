@@ -66,3 +66,43 @@ export async function updateAssetLogo(formData: FormData) {
   revalidatePath(PATH);
   redirect(`${PATH}?saved=${encodeURIComponent(`Logo ${symbol}`)}`);
 }
+
+function failDecimals(msg: string): never {
+  redirect(`${PATH}?error=${encodeURIComponent("Décimales")}&msg=${encodeURIComponent(msg)}`);
+}
+
+/** Les décimales ne se corrigent que tant qu'aucun client n'a détenu, déposé ou retiré l'actif. */
+export async function updateAssetDecimals(formData: FormData) {
+  assertCanWrite();
+  const symbol = String(formData.get("symbol") ?? "");
+  const raw = String(formData.get("decimals") ?? "").trim();
+  const decimals = Number(raw);
+  if (raw === "" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) failDecimals("Un nombre entier de 0 à 18 est attendu.");
+
+  const db = getSupabaseAdmin();
+  const { data: before, error: readError } = await db.from("supported_assets").select("decimals").eq("symbol", symbol).maybeSingle();
+  if (readError || !before) failDecimals(`Actif ${symbol} introuvable.`);
+
+  const { count, error: countError } = await db
+    .from("user_balances")
+    .select("id", { count: "exact", head: true })
+    .eq("asset_symbol", symbol)
+    .or("available_balance.neq.0,staking_balance.neq.0,pending_balance.neq.0,total_deposited.neq.0,total_withdrawn.neq.0");
+  if (countError || count === null) failDecimals("Impossible de vérifier les soldes : rien n'a été modifié.");
+  if (count > 0) failDecimals(`${symbol} est déjà utilisé par ${count} client(s) : décimales verrouillées.`);
+
+  const patch = { decimals };
+  const { error } = await db.from("supported_assets").update(patch).eq("symbol", symbol);
+  await logAdminAction({
+    action: "asset.decimals.update",
+    summary: `Décimales ${symbol}`,
+    target: `supported_assets#${symbol}`,
+    changes: diffFields(before, patch),
+    status: error ? "error" : "success",
+    errorMessage: error?.message
+  });
+  if (error) failDecimals(error.message);
+
+  revalidatePath(PATH);
+  redirect(`${PATH}?saved=${encodeURIComponent(`Décimales ${symbol}`)}`);
+}
