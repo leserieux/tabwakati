@@ -12,6 +12,7 @@ import {
   updateAsset,
   addAsset
 } from "./actions";
+import { AssetLogos } from "./AssetLogos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -157,6 +158,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: { s
       )}
 
       <Section title="Actifs" hint="Devises et cryptos supportées par la plateforme. Pas de suppression possible : un actif est référencé par les transactions, soldes et historiques existants — on le désactive au lieu de le supprimer.">
+        <AssetLogos assets={assetsFull.rows} />
+
         {assetsFull.rows.length === 0 ? (
           <div className="wk-alert-bad">Aucun actif trouvé dans supported_assets.</div>
         ) : (
