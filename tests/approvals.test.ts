@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { redirect } from "next/navigation";
 import {
-  SENSITIVE_ACTIONS, isSensitiveType, reasonProblem, dualControlEnabled, formToPayload, payloadToFormData, redirectTarget, MAX_REASON
+  SENSITIVE_ACTIONS, isSensitiveType, reasonProblem, dualControlEnabled, dualControlRequired, formToPayload, payloadToFormData, redirectTarget, MAX_REASON
 } from "@/core/approvals/policy";
 import { executeApproved, type Handlers } from "@/core/approvals/executor";
 import { evaluateGate } from "@/core/approvals/gate";
@@ -24,6 +24,21 @@ describe("interrupteur de la double validation", () => {
   it("active seulement avec ADMIN_DUAL_CONTROL=on (tout le reste = inactive)", () => {
     expect(dualControlEnabled({ ADMIN_DUAL_CONTROL: "on" })).toBe(true);
     for (const v of [undefined, "", "off", "true", "1", "ON"]) expect(dualControlEnabled({ ADMIN_DUAL_CONTROL: v })).toBe(false);
+  });
+});
+
+describe("exemption de la roue (un seul admin)", () => {
+  const on = { ADMIN_DUAL_CONTROL: "on" };
+  it("par défaut la roue est exemptée, les autres réglages avancés et l'argent restent en double validation", () => {
+    expect(dualControlRequired("advanced.update", "advanced.wheel", on)).toBe(false);
+    expect(dualControlRequired("advanced.update", undefined, on)).toBe(true);
+    expect(dualControlRequired("balance.adjust", undefined, on)).toBe(true);
+  });
+  it("ADMIN_DUAL_CONTROL_EXEMPT vide : plus d'exemption", () => {
+    expect(dualControlRequired("advanced.update", "advanced.wheel", { ...on, ADMIN_DUAL_CONTROL_EXEMPT: "" })).toBe(true);
+  });
+  it("sans interrupteur global, rien n'est requis", () => {
+    expect(dualControlRequired("balance.adjust", undefined, {})).toBe(false);
   });
 });
 

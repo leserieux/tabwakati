@@ -82,6 +82,7 @@ Modèle complet : [`.env.example`](.env.example). Elles se renseignent dans `.en
 | `SUPABASE_SERVICE_ROLE_KEY` | oui | Clé serveur. Jamais exposée au navigateur, jamais importée dans un composant `"use client"` |
 | `SESSION_SECRET` | oui | Secret de signature des sessions (`openssl rand -hex 32`) |
 | `ADMIN_DUAL_CONTROL` | recommandé | `on` = double validation des opérations d'argent (nécessite 2 super-admins nominatifs) |
+| `ADMIN_DUAL_CONTROL_EXEMPT` | optionnel | Périmètres où un seul admin suffit (motif toujours obligatoire). Par défaut : `advanced.wheel` (cases de la roue). Mettre une valeur vide pour remettre la roue en double validation |
 | `ADMIN_IP_ALLOWLIST` | non | IP autorisées, séparées par des virgules. Vide = pas de restriction |
 | `ADMIN_LEGACY_LOGIN` | non | **Laisser `off`.** Avec `on`, l'ancien mot de passe partagé reste actif et n'importe quel nom saisi devient l'auteur du journal |
 | `ADMIN_PASSWORD`, `ADMIN_VIEWER_PASSWORD` | non | Ancien accès partagé, **à supprimer** (phase 2) |

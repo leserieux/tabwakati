@@ -181,7 +181,7 @@ async function updateWheel(fd: FormData): Promise<never> {
   }
   if (changes.length === 0) done("saved", anchor, `${summary} (aucun changement)`);
 
-  const gate = await gateForm("advanced.update", fd, `Modifier ${summary.toLowerCase()}`);
+  const gate = await gateForm("advanced.update", fd, `Modifier ${summary.toLowerCase()}`, "advanced.wheel");
   if (gate.kind !== "proceed") gateRedirect(PATH, gate);
 
   const { error } = await db.from("wheel_segments").upsert(next, { onConflict: "id" });
