@@ -20,7 +20,8 @@ function dashboardRoutes(dir = join(process.cwd(), "src/app/dashboard"), prefix 
 }
 
 /** Pages volontairement absentes du menu. */
-const OUTSIDE_MENU = new Set(["/dashboard/forbidden", "/dashboard/activity"]);
+// /dashboard/wakati/staking : simple redirection vers /dashboard/staking, gardée pour les anciens liens.
+const OUTSIDE_MENU = new Set(["/dashboard/forbidden", "/dashboard/activity", "/dashboard/wakati/staking"]);
 
 describe("menu : limites de conception (voir README, section Navigation)", () => {
   it("8 rubriques au plus dans la barre latérale, 7 onglets au plus par rubrique", () => {
@@ -154,8 +155,8 @@ describe("Réglages trouvables par la recherche", () => {
   const pages = pageIndex("super_admin");
   const find = (q: string) => searchPages(q, pages)[0]?.href;
   it("le prix du tour de roue se trouve en tapant « prix tour » ou « spin »", () => {
-    expect(find("prix tour")).toBe("/dashboard/games#reglages-roue");
-    expect(find("spin")).toBe("/dashboard/games#reglages-roue");
+    expect(find("prix tour")).toBe("/dashboard/games/roue#prix");
+    expect(find("spin")).toBe("/dashboard/games/roue#prix");
   });
   it("chaque réglage pointe vers une page existante et permise au rôle", () => {
     for (const l of SETTING_LINKS) expect(canAccess("super_admin", l.href.split("#")[0]), l.href).toBe(true);

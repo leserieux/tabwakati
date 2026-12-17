@@ -34,3 +34,12 @@ npx supabase db pull                    # écrit supabase/migrations/<horodatage
 Les edge functions (`sweep-deposits`, `treasury-status`, `withdraw_funds`, `send-push`…) sont déployées séparément : les versionner dans `supabase/functions/`.
 
 Règles d'écriture SQL : voir [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md#5-sql-supabase).
+
+## Roue de la fortune (décembre 2026)
+
+- `20261217130000_wheel_protect_spin_history.sql` : l'historique des tours est protégé. Une case déjà tirée ne peut pas être supprimée (on la désactive, `is_active = false`), le lien d'un tour avec sa case ne se réécrit pas, et les ids de cases ne sont jamais réutilisés.
+- `20261217140000_wheel_save_segments.sql` : `fn_admin_save_wheel_segments`, enregistrement atomique et validé des cases (100 % de probabilité, types `fixed_amount` et `free_spins` seulement). Appelée uniquement par le dashboard (service_role).
+- `20261217150000_wheel_stats_since_change.sql` : `wheel_config.segments_changed_at` (mis à jour par trigger) et statistiques « depuis la dernière modification » dans `admin_wheel_segment_stats`, pour ne pas comparer des tours d'une ancienne roue à la configuration actuelle.
+
+Le tirage lui-même est dans l'Edge Function `spin-wheel` (cases actives triées par id, probabilités normalisées) ; le niveau minimum d'une case et `display_order` ne sont pas lus par le tirage.
+
