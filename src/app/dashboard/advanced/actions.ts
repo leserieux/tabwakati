@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getSupabaseAdmin } from "@/core/db/data";
 import { diffFields, getCurrentActor, logAdminAction, type AuditChange } from "@/core/audit";
 import { gateForm, gateRedirect } from "@/core/approvals/gate";
+import { updateWheelSettings } from "@/app/dashboard/games/roue/actions";
 
 const PATH = "/dashboard/advanced";
 
@@ -27,7 +28,7 @@ function range(errors: string[], label: string, v: number, min: number, max: num
 }
 
 const ANCHOR: Record<string, string> = {
-  level: "niveaux", wheel: "roue", score_action: "score", score_calc: "score-calcul",
+  level: "niveaux", score_action: "score", score_calc: "score-calcul",
   alert: "alertes", burn_rule: "burn", pay_msg: "messages"
 };
 
@@ -142,63 +143,17 @@ function done(kind: "saved" | "error", anchor: string, summary: string, msg?: st
   redirect(`${PATH}?saved=${encodeURIComponent(summary)}${hash}`);
 }
 
-/** La roue : toutes les cases d'un coup, car leurs probabilités doivent toujours faire 100 % ensemble. Écriture en une seule requête. */
-async function updateWheel(fd: FormData): Promise<never> {
-  const anchor = ANCHOR.wheel;
-  const action = "advanced.wheel.update";
-  const db = getSupabaseAdmin();
-  const { data: rows } = await db.from("wheel_segments").select("*").order("display_order");
-  const before = (rows ?? []) as Record<string, any>[];
-  const errors: string[] = [];
-  const changes: AuditChange[] = [];
-  const next: Record<string, any>[] = [];
-
-  for (const s of before) {
-    const id = s.id;
-    const pctV = num(fd, `p_${id}`);
-    const amount = num(fd, `amt_${id}`);
-    const spins = num(fd, `spins_${id}`);
-    const lvl = num(fd, `lvl_${id}`);
-    const active = checked(fd, `act_${id}`);
-    const label = `Case « ${s.label} »`;
-    range(errors, `${label} — probabilité (%)`, pctV, 0, 100);
-    range(errors, `${label} — gain`, amount, 0, 1_000_000);
-    range(errors, `${label} — tours offerts`, spins, 0, 100, { int: true });
-    range(errors, `${label} — niveau minimum`, lvl, 1, 100, { int: true });
-    const upd = { probability: isNum(pctV) ? Math.round(pctV * 1e6) / 1e8 : s.probability, reward_amount: amount, free_spins_reward: spins, min_user_level: lvl, is_active: active };
-    for (const d of diffFields(s, upd)) changes.push({ ...d, field: `${s.label} · ${d.field}` });
-    next.push({ ...s, ...upd });
-  }
-  const activeRows = next.filter((s) => s.is_active);
-  const sum = activeRows.reduce((t, s) => t + (Number(s.probability) || 0), 0);
-  if (activeRows.length === 0) errors.push("Au moins une case doit rester active.");
-  else if (Math.abs(sum - 1) > 0.0001) errors.push(`Les probabilités des cases actives doivent faire 100 % au total (actuellement ${(sum * 100).toFixed(2)} %).`);
-
-  const summary = "Cases de la roue";
-  if (errors.length) {
-    await logAdminAction({ action, summary: `${summary} refusé`, target: "wheel_segments", changes, status: "error", errorMessage: errors.join(" | ") });
-    done("error", anchor, summary, errors.join(" "));
-  }
-  if (changes.length === 0) done("saved", anchor, `${summary} (aucun changement)`);
-
-  const gate = await gateForm("advanced.update", fd, `Modifier ${summary.toLowerCase()}`, "advanced.wheel");
-  if (gate.kind !== "proceed") gateRedirect(PATH, gate);
-
-  const { error } = await db.from("wheel_segments").upsert(next, { onConflict: "id" });
-  await logAdminAction({ action, summary, target: "wheel_segments", changes, status: error ? "error" : "success", errorMessage: error?.message });
-  if (error) done("error", anchor, summary, error.message);
-  done("saved", anchor, summary);
-}
-
 /**
- * Réglages avancés : niveaux et récompenses, cases de la roue, points de score, seuils d'alerte, règles de burn,
+ * Réglages avancés : niveaux et récompenses, points de score, seuils d'alerte, règles de burn,
  * messages d'erreur de paiement. Même circuit que les autres réglages sensibles : motif, double validation, audit.
  */
 export async function updateAdvanced(formData: FormData) {
   assertCanWrite();
   const kind = str(formData, "kind");
   const anchor = ANCHOR[kind] ?? "";
-  if (kind === "wheel") return updateWheel(formData);
+  // La roue a sa page dédiée (Produits › Jeux › Réglage de la roue) : une seule place pour la régler. Les demandes de double
+  // validation « advanced.update » concernant la roue sont rejouées ici.
+  if (kind === "wheel_segments" || kind === "wheel_config") return updateWheelSettings(formData);
 
   const plan = await buildPlan(kind, formData);
   if (!plan) done("error", "", "Réglage", "Type de réglage inconnu.");

@@ -195,33 +195,6 @@ export async function updateWakatiReserveState(formData: FormData) {
   });
 }
 
-export async function updateWheelConfig(formData: FormData) {
-  assertCanWrite();
-  const patch = {
-    free_spins_daily: num(formData, "free_spins_daily"),
-    paid_spin_cost_amount: num(formData, "paid_spin_cost_amount"),
-    paid_spin_cost_asset: str(formData, "paid_spin_cost_asset"),
-    jackpot_contribution_pct: num(formData, "jackpot_contribution_pct"),
-    jackpot_asset_symbol: str(formData, "jackpot_asset_symbol"),
-    streak_bonus_free_spins: num(formData, "streak_bonus_free_spins"),
-    streak_bonus_interval: num(formData, "streak_bonus_interval"),
-    is_active: bool(formData, "is_active")
-  };
-  const before = await fetchOne("wheel_config", "id", 1);
-  await apply({
-    to: backTo(formData),
-    action: "settings.wheel.update",
-    summary: "Roue de la fortune",
-    target: "wheel_config#1",
-    changes: diffFields(before, patch),
-    run: () =>
-      getSupabaseAdmin()
-        .from("wheel_config")
-        .update({ ...patch, updated_at: new Date().toISOString() })
-        .eq("id", 1)
-  });
-}
-
 export async function updatePredictionConfig(formData: FormData) {
   assertCanWrite();
   const patch = {

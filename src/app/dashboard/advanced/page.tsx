@@ -22,10 +22,8 @@ const BURN_KIND: Record<string, string> = { game: "Jeux", sale: "Ventes de WAKAT
 
 export default async function AdvancedPage({ searchParams }: { searchParams: SP }) {
   const db = getSupabaseAdmin();
-  const [levels, segments, wheelCfg, scoreActions, scoreCfg, alerts, burn, messages, price] = await Promise.all([
+  const [levels, scoreActions, scoreCfg, alerts, burn, messages, price] = await Promise.all([
     q<any>(db.from("user_levels_config").select("*").order("level")),
-    q<any>(db.from("wheel_segments").select("*").order("display_order")),
-    q<any>(db.from("wheel_config").select("paid_spin_cost_amount, paid_spin_cost_asset, free_spins_daily").eq("id", 1).limit(1)),
     q<any>(db.from("score_action_config").select("*").order("action_type")),
     q<any>(db.from("score_credit_config").select("*").eq("id", 1).limit(1)),
     q<any>(db.from("admin_alert_settings").select("*").order("key")),
@@ -33,10 +31,9 @@ export default async function AdvancedPage({ searchParams }: { searchParams: SP 
     q<any>(db.from("payment_error_messages").select("failure_code, message_fr, updated_at").order("failure_code")),
     q<any>(db.from("asset_prices").select("price_usd").eq("asset_symbol", "WAKATI").limit(1))
   ]);
-  const loadErrors = [levels, segments, scoreActions, scoreCfg, alerts, burn, messages].map((r) => r.error).filter(Boolean);
+  const loadErrors = [levels, scoreActions, scoreCfg, alerts, burn, messages].map((r) => r.error).filter(Boolean);
   const wakatiUsd = Number(price.rows[0]?.price_usd) || 0;
   const sc = scoreCfg.rows[0];
-  const wc = wheelCfg.rows[0];
 
   // Niveaux : repérer les incohérences (XP qui ne monte pas, niveaux sans avantages).
   const lv = levels.rows;
@@ -46,14 +43,9 @@ export default async function AdvancedPage({ searchParams }: { searchParams: SP 
     if (!l.benefits || Object.keys(l.benefits).length === 0) levelIssues.push(`Niveau ${l.level} (${l.name}) : aucun avantage ni récompense défini.`);
   });
 
-  // Roue : somme des probabilités et valeur moyenne d'un tour.
-  const activeSeg = segments.rows.filter((s) => s.is_active);
-  const probSum = activeSeg.reduce((t, s) => t + (Number(s.probability) || 0), 0);
-  const evWakati = activeSeg.reduce((t, s) => t + (Number(s.probability) || 0) * (Number(s.reward_amount) || 0), 0);
-
   return (
     <div>
-      <PageHeader title="Réglages avancés" subtitle="Niveaux et récompenses, cases de la roue, points de score, seuils d'alerte, règles de burn et messages d'erreur de paiement. Chaque modification demande un motif, passe par la double validation si elle est activée, et est écrite dans le journal d'audit." />
+      <PageHeader title="Réglages avancés" subtitle="Niveaux et récompenses, points de score, seuils d'alerte, règles de burn et messages d'erreur de paiement. Chaque modification demande un motif, passe par la double validation si elle est activée, et est écrite dans le journal d'audit." />
       <SettingsMessages searchParams={searchParams} />
       <ErrorNote text={loadErrors.length ? `Certaines données n'ont pas pu être lues : ${loadErrors.join(" · ")}` : null} />
 
@@ -91,37 +83,10 @@ export default async function AdvancedPage({ searchParams }: { searchParams: SP 
       </div>
 
       <div id="roue">
-        <Section title="Cases de la roue" hint="Les gains sont versés en WAKATI. Les probabilités des cases actives doivent faire 100 % au total : tout est enregistré en une seule fois.">
-          {segments.rows.length === 0 ? <Empty text="Aucune case." /> : (
-            <form action={updateAdvanced}>
-              <input type="hidden" name="kind" value="wheel" />
-              <div className="wk-strip" style={{ marginBottom: 12 }}>
-                <div className="wk-strip-item"><div className="wk-strip-label">Total des probabilités</div><div className="wk-strip-value">{fmt(probSum * 100, 2)} %</div><div className="wk-strip-sub">cases actives</div></div>
-                <div className="wk-strip-item"><div className="wk-strip-label">Gain moyen par tour</div><div className="wk-strip-value">{fmt(evWakati, 1)} WAKATI</div><div className="wk-strip-sub">{wakatiUsd > 0 ? `≈ ${formatUsd(evWakati * wakatiUsd)}` : "valeur indisponible"}</div></div>
-                <div className="wk-strip-item"><div className="wk-strip-label">Prix d'un tour payant</div><div className="wk-strip-value">{wc ? `${fmt(Number(wc.paid_spin_cost_amount), 0)} ${wc.paid_spin_cost_asset}` : "—"}</div><div className="wk-strip-sub">{wc ? `${wc.free_spins_daily} tour gratuit par jour` : ""}</div></div>
-              </div>
-              <TableWrap>
-                <thead><tr><Th>Case</Th><Th right>Gain (WAKATI)</Th><Th right>Probabilité %</Th><Th right>Tours offerts</Th><Th right>Niveau min.</Th><Th>Active</Th></tr></thead>
-                <tbody>
-                  {segments.rows.map((s) => (
-                    <tr key={s.id}>
-                      <Td label="Case"><strong>{s.label}</strong>{s.is_jackpot && <> <Pill tone="warn">Jackpot</Pill></>}<div className="wk-asset-sub">{s.reward_type} · {s.asset_symbol ?? "—"}</div></Td>
-                      <td data-label="Gain" style={{ textAlign: "right" }}><input name={`amt_${s.id}`} type="number" step="any" defaultValue={s.reward_amount ?? 0} aria-label={`Gain de la case ${s.label}`} className="wk-input-sm" /></td>
-                      <td data-label="Probabilité %" style={{ textAlign: "right" }}><input name={`p_${s.id}`} type="number" step="0.01" defaultValue={Math.round(Number(s.probability) * 1e6) / 1e4} aria-label={`Probabilité de la case ${s.label}`} className="wk-input-sm" /></td>
-                      <td data-label="Tours offerts" style={{ textAlign: "right" }}><input name={`spins_${s.id}`} type="number" step="1" defaultValue={s.free_spins_reward ?? 0} aria-label={`Tours offerts de la case ${s.label}`} className="wk-input-sm" /></td>
-                      <td data-label="Niveau min." style={{ textAlign: "right" }}><input name={`lvl_${s.id}`} type="number" step="1" defaultValue={s.min_user_level ?? 1} aria-label={`Niveau minimum de la case ${s.label}`} className="wk-input-sm" /></td>
-                      <td data-label="Active"><input name={`act_${s.id}`} type="checkbox" defaultChecked={!!s.is_active} aria-label={`Case ${s.label} active`} style={{ width: 16, height: 16 }} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </TableWrap>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-                <input name="reason" required minLength={5} maxLength={300} autoComplete="off" placeholder="Motif (obligatoire)" aria-label="Motif" className="wk-input-sm" style={{ width: 260, textAlign: "left" }} />
-                <button type="submit" className="wk-submit-sm">Enregistrer la roue</button>
-              </div>
-              <div className="wk-hint" style={{ marginTop: 8 }}>Les probabilités sont saisies en pourcentage (28 = 28 %). Le tour gratuit quotidien, le prix du tour payant et le jackpot se règlent dans Produits › Jeux.</div>
-            </form>
-          )}
+        <Section title="Roue de la fortune" hint="Les cases (gains et probabilités), le prix d'un tour, les tours gratuits et les messages se règlent maintenant dans une page dédiée.">
+          <div className="wk-hint">
+            <a className="wk-link" href="/dashboard/games/roue">Ouvrir le réglage de la roue</a>
+          </div>
         </Section>
       </div>
 

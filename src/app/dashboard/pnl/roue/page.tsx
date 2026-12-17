@@ -20,7 +20,7 @@ export default async function WheelAuditPage({ searchParams }: { searchParams: {
   return (
     <div>
       <PageHeader title="Roue : ce qui devrait arriver contre ce qui arrive" subtitle="Rendement théorique de la roue configurée, comparé aux tours réellement joués, avec un test d'équité statistique." updatedAt={formatDateTime(new Date())} />
-      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour modifier le prix du tour : <a className="wk-link" href="/dashboard/games#reglages-roue">réglages de la roue</a>. Gains et probabilités des cases : <a className="wk-link" href="/dashboard/advanced#roue">Réglages avancés</a>.</div>
+      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour modifier les cases, leurs probabilités, le prix du tour ou les tours gratuits : <a className="wk-link" href="/dashboard/games/roue">Réglage de la roue</a>.</div>
       <ErrorNote text={r.error ? `Certaines données sont indisponibles : ${r.error}` : null} />
       <PeriodTabs base="/dashboard/pnl/roue" periods={PERIODS} current={period} />
 
@@ -43,7 +43,7 @@ export default async function WheelAuditPage({ searchParams }: { searchParams: {
         </Section>
       )}
 
-      <Section title="Répartition des tirages" hint="Attendu = nombre de tours × probabilité du segment. Un écart statistique au-delà de 3 est suspect.">
+      <Section title="Répartition des tirages" hint={`Attendu = nombre de tours × probabilité du segment, sur les ${r.observed.fairSpins} tour(s) joué(s) depuis la dernière modification de la roue${r.configSince ? ` (${formatDateTime(new Date(r.configSince))})` : ""}. Un écart statistique au-delà de 3 est suspect.`}>
         <TableWrap>
           <thead><tr><Th>Segment</Th><Th right>Probabilité</Th><Th right>Attendus</Th><Th right>Observés</Th><Th right hideSm>Écart statistique</Th><Th>Verdict</Th></tr></thead>
           <tbody>

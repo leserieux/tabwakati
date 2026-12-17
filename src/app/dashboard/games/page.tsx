@@ -1,8 +1,8 @@
 import { getSupabaseAdmin, q } from "@/core/db/data";
 import { formatNumber, formatUsd, formatCompactUsd, formatPct, formatDateTime, shortId } from "@/core/format";
 import { PageHeader, Section, TableWrap, Th, Td, Pill, Empty, ErrorNote, type Tone } from "@/components/ui";
-import { updateWheelConfig, updatePredictionConfig } from "@/app/dashboard/settings/actions";
-import { Field, TextField, AssetSelect, RadioGroup, Toggle, SettingsCard, SettingsMessages } from "@/components/settings-form";
+import { updatePredictionConfig } from "@/app/dashboard/settings/actions";
+import { Field, Toggle, SettingsCard, SettingsMessages } from "@/components/settings-form";
 
 const RETURN = "/dashboard/games";
 type SettingsParams = { saved?: string; error?: string; msg?: string };
@@ -36,6 +36,10 @@ type WheelSegment = {
   recent_hits: number;
   recent_total: number;
   recent_hit_rate_pct: number | null;
+  spins_since_change: number;
+  hits_since_change: number;
+  rate_since_change_pct: number | null;
+  config_changed_at: string | null;
 };
 
 type WheelConfig = {
@@ -89,12 +93,7 @@ function rtpTone(rtp: number | null): Tone {
 
 export default async function GamesPage({ searchParams }: { searchParams: SettingsParams }) {
   const db = getSupabaseAdmin();
-  const [wheelCfg, predCfg, assets] = await Promise.all([
-    q<any>(db.from("wheel_config").select("*").eq("id", 1).limit(1)),
-    q<any>(db.from("prediction_config").select("*").eq("id", 1).limit(1)),
-    q<{ symbol: string; name: string; is_active: boolean }>(db.from("supported_assets").select("symbol, name, is_active").order("symbol"))
-  ]);
-  const w = wheelCfg.rows[0];
+  const predCfg = await q<any>(db.from("prediction_config").select("*").eq("id", 1).limit(1));
   const p = predCfg.rows[0];
   const fmtUpdated = (iso?: string) => (iso ? formatDateTime(new Date(iso)) : null);
 
@@ -114,10 +113,12 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
   shownStreaks.forEach((r, i) => { r.total_spins = realCounts[i].count ?? r.total_spins; });
 
   const wheel = wheelSummaryRes.data as WheelSummary | null;
-  // Les probabilités ont changé au fil du temps : on juge l'écart sur 30 jours glissants, et seulement si l'échantillon est assez grand.
+  // Les cases et probabilités changent : on ne juge l'écart que sur les tours joués depuis la dernière modification de la roue
+  // (sinon les tours d'une ancienne configuration faussent chaque case), et seulement si l'échantillon est assez grand.
   const MIN_SAMPLE = 100;
-  const recentTotal = Number(wheelSegmentsRes.rows[0]?.recent_total || 0);
-  const sampleOk = recentTotal >= MIN_SAMPLE;
+  const sinceTotal = Number(wheelSegmentsRes.rows[0]?.spins_since_change || 0);
+  const changedAt = wheelSegmentsRes.rows[0]?.config_changed_at ?? null;
+  const sampleOk = sinceTotal >= MIN_SAMPLE;
   const wheelConfig = wheelConfigRes.data as WheelConfig | null;
   const pred = predSummaryRes.data as PredictionSummary | null;
 
@@ -131,7 +132,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
   return (
     <div>
       <PageHeader title="Jeux" subtitle="Roue de la fortune et prédictions de prix : volumes, RTP réel et anomalies de distribution." updatedAt={formatDateTime(new Date())} />
-      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour changer le prix du tour de roue, les tours gratuits, le jackpot ou le gain des paris : <a className="wk-link" href="#reglages-roue">réglages de la roue</a> · <a className="wk-link" href="#reglages-prediction">réglages des prédictions</a> (en bas de cette page). Les cases de la roue (gains et probabilités) sont dans <a className="wk-link" href="/dashboard/advanced#roue">Réglages avancés</a>.</div>
+      <div className="wk-hint" style={{ marginBottom: 12 }}>Pour régler la roue (cases, gains, probabilités, prix du tour, tours gratuits, messages) : <a className="wk-link" href="/dashboard/games/roue">Réglage de la roue</a>. Pour le gain des paris : <a className="wk-link" href="#reglages-prediction">réglages des prédictions</a> (en bas de cette page).</div>
       <SettingsMessages searchParams={searchParams} />
       <ErrorNote text={errors ? `Certaines données n'ont pas pu être lues : ${errors}` : null} />
 
@@ -144,7 +145,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
 
       <Section
         title="Roue de la fortune"
-        hint={wheelConfig ? `Config actuelle : coût du tour payant ${formatNumber(wheelConfig.paid_spin_cost_amount)} ${wheelConfig.paid_spin_cost_asset}, ${wheelConfig.free_spins_daily} tour(s) gratuit(s)/jour, jackpot actuel ${formatNumber(wheelConfig.jackpot_current_amount)} ${wheelConfig.jackpot_asset_symbol} (alimenté à ${wheelConfig.jackpot_contribution_pct}% des mises). Modifiable dans Paramètres.` : undefined}
+        hint={wheelConfig ? `Config actuelle : coût du tour payant ${formatNumber(wheelConfig.paid_spin_cost_amount)} ${wheelConfig.paid_spin_cost_asset}, ${wheelConfig.free_spins_daily} tour(s) gratuit(s)/jour, jackpot actuel ${formatNumber(wheelConfig.jackpot_current_amount)} ${wheelConfig.jackpot_asset_symbol} (alimenté à ${wheelConfig.jackpot_contribution_pct}% des mises).` : undefined}
       >
         <div className="wk-strip" style={{ marginBottom: 16 }}>
           <StatCard label="Tours au total" value={String(wheel?.total_spins ?? 0)} sub={`${wheel?.paid_spins ?? 0} payants · ${wheel?.free_spins ?? 0} gratuits`} />
@@ -160,8 +161,8 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
                 <Th>Segment</Th>
                 <Th>Type</Th>
                 <Th right>Probabilité configurée</Th>
-                <Th right>Taux de sortie réel (30 j)</Th>
-                <Th right>Occurrences</Th>
+                <Th right>Taux de sortie réel (depuis la dernière modification)</Th>
+                <Th right>Sorties (depuis la modification / au total)</Th>
                 <Th>Statut</Th>
               </tr>
             </thead>
@@ -171,12 +172,12 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
                   <Td label="Segment">{seg.label} {seg.is_jackpot && <Pill tone="warn">Jackpot</Pill>}</Td>
                   <Td label="Type">{seg.reward_type}</Td>
                   <Td right label="Probabilité configurée">{formatPct(seg.configured_probability_pct)}</Td>
-                  <Td right label="Taux de sortie réel (30 j)">
-                    {seg.recent_hit_rate_pct === null ? "—" : (
-                      <Pill tone={deviationTone(seg.configured_probability_pct, seg.recent_hit_rate_pct, sampleOk)}>{formatPct(seg.recent_hit_rate_pct)}</Pill>
+                  <Td right label="Taux de sortie réel (depuis la dernière modification)">
+                    {!seg.is_active || seg.rate_since_change_pct === null ? "—" : (
+                      <Pill tone={deviationTone(seg.configured_probability_pct, seg.rate_since_change_pct, sampleOk)}>{formatPct(seg.rate_since_change_pct)}</Pill>
                     )}
                   </Td>
-                  <Td right label="Occurrences">{seg.actual_hits}</Td>
+                  <Td right label="Sorties">{seg.is_active ? seg.hits_since_change : "—"} / {seg.actual_hits}</Td>
                   <Td label="Statut">{seg.is_active ? <Pill tone="ok">Actif</Pill> : <Pill tone="bad">Inactif</Pill>}</Td>
                 </tr>
               ))}
@@ -184,7 +185,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
           </TableWrap>
         )}
         <div className="wk-asset-sub" style={{ marginTop: 8 }}>
-          Taux de sortie calculé sur les {recentTotal} tours des 30 derniers jours (les probabilités ayant été modifiées au fil du temps, l'historique complet n'est pas comparable). {sampleOk ? "Un écart de 5 à 10 points est à surveiller, au-delà de 10 points c'est une vraie anomalie à creuser." : `Échantillon trop petit (moins de ${MIN_SAMPLE} tours) : aucune alerte n'est levée.`} Occurrences : depuis le début.
+          Taux de sortie calculé sur les {sinceTotal} tours joués depuis la dernière modification de la roue{changedAt ? ` (${formatDateTime(new Date(changedAt))})` : ""} : les tours d'une ancienne configuration ne sont pas comparables aux probabilités actuelles. {sampleOk ? "Un écart de 5 à 10 points est à surveiller, au-delà de 10 points c'est une vraie anomalie à creuser." : `Échantillon trop petit (moins de ${MIN_SAMPLE} tours) : aucune alerte n'est levée.`} Les cases retirées de la roue restent listées avec leur historique. <a className="wk-link" href="/dashboard/games/roue">Régler la roue</a>.
         </div>
       </Section>
 
@@ -283,21 +284,9 @@ export default async function GamesPage({ searchParams }: { searchParams: Settin
       )}
 
       <div id="reglages"><Section title="Réglages des jeux" hint="Roue de la fortune et prédictions de prix. Chaque carte s'enregistre séparément.">
-      <div id="reglages-roue" />
-      {w ? (
-        <SettingsCard returnTo={RETURN} title="Roue de la fortune" hint="Spins gratuits, coût des spins payants et jackpot." updatedAt={fmtUpdated(w.updated_at)} action={updateWheelConfig}>
-          <Field label="Spins gratuits / jour" name="free_spins_daily" step="1" defaultValue={w.free_spins_daily} />
-          <Field label="Coût d'un spin payant" name="paid_spin_cost_amount" defaultValue={w.paid_spin_cost_amount} />
-          <AssetSelect label="Devise du coût" name="paid_spin_cost_asset" defaultValue={w.paid_spin_cost_asset} assets={assets.rows} />
-          <Field label="Contribution au jackpot (%)" name="jackpot_contribution_pct" defaultValue={w.jackpot_contribution_pct} hint="% du coût de chaque spin payant." />
-          <AssetSelect label="Devise du jackpot" name="jackpot_asset_symbol" defaultValue={w.jackpot_asset_symbol} assets={assets.rows} />
-          <Field label="Bonus de streak (spins gratuits)" name="streak_bonus_free_spins" step="1" defaultValue={w.streak_bonus_free_spins} />
-          <Field label="Intervalle du bonus de streak (jours)" name="streak_bonus_interval" step="1" defaultValue={w.streak_bonus_interval} />
-          <Toggle label="Roue active" name="is_active" defaultChecked={w.is_active} />
-        </SettingsCard>
-      ) : (
-        <div className="wk-alert-bad">Section Roue de la fortune : aucune ligne trouvée dans wheel_config (id=1).</div>
-      )}
+      <div className="wk-hint" style={{ marginBottom: 14 }}>
+        La roue de la fortune se règle dans une page dédiée, avec calcul du retour au joueur en direct : <a className="wk-link" href="/dashboard/games/roue">Réglage de la roue</a>.
+      </div>
 
       <div id="reglages-prediction" />
       {p ? (
