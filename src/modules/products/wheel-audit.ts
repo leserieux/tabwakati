@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, fetchAll, q } from "@/core/db/data";
 import { loadValuer } from "@/modules/revenue/pnl";
 import type { SignalItem } from "@/components/signals";
+import { spinsSince } from "@/modules/products/wheel-settings";
 
 const DAY = 86_400_000;
 
@@ -11,7 +12,9 @@ export interface WheelReport {
   periodDays: number;
   config: { costAmount: number; costAsset: string; jackpotPct: number; jackpotAmount: number; jackpotAsset: string } | null;
   theory: { evNative: number; evUsd: number | null; costUsd: number | null; rtpPct: number | null; houseEdgePct: number | null; breakEvenPrice: number | null; wakatiPrice: number | null; singleAsset: string | null } | null;
-  observed: { spins: number; paid: number; free: number; betsUsd: number; paidPayoutUsd: number; freePayoutUsd: number; netUsd: number; rtpPaidPct: number | null; rtpAllPct: number | null; avgPayout: number | null; z: number | null };
+  observed: { spins: number; paid: number; free: number; betsUsd: number; paidPayoutUsd: number; freePayoutUsd: number; netUsd: number; rtpPaidPct: number | null; rtpAllPct: number | null; avgPayout: number | null; z: number | null; fairSpins: number; fairAvgPayout: number | null };
+  /** Date de la dernière modification de la roue : le test d'équité ne porte que sur les tours joués depuis. */
+  configSince: string | null;
   segments: { label: string; probability: number; expected: number; observed: number; z: number | null }[];
   oldSegmentSpins: number;
   byBetAsset: { asset: string; spins: number; bets: number; betsUsd: number; payoutUsd: number; rtp: number | null }[];
@@ -24,7 +27,7 @@ export async function loadWheelAudit(periodDays: number, now = Date.now()): Prom
   const since = periodDays > 0 ? now - periodDays * DAY : 0;
   const [segRes, cfgRes, spinRes, valuer] = await Promise.all([
     q<any>(db.from("wheel_segments").select("id, label, reward_type, asset_symbol, reward_amount, probability, is_jackpot").eq("is_active", true)),
-    q<any>(db.from("wheel_config").select("paid_spin_cost_amount, paid_spin_cost_asset, jackpot_contribution_pct, jackpot_current_amount, jackpot_asset_symbol").eq("id", 1)),
+    q<any>(db.from("wheel_config").select("paid_spin_cost_amount, paid_spin_cost_asset, jackpot_contribution_pct, jackpot_current_amount, jackpot_asset_symbol, segments_changed_at").eq("id", 1)),
     fetchAll<Spin>((a, b) => db.from("wheel_spins").select("id, segment_id, bet_amount, bet_asset, final_reward_amount, reward_asset, created_at").gte("created_at", new Date(since).toISOString()).order("id").range(a, b)),
     loadValuer()
   ]);
@@ -70,17 +73,23 @@ export async function loadWheelAudit(periodDays: number, now = Date.now()): Prom
     } else { free++; freePayoutUsd += payUsd; }
   }
   const avgPayout = payoutN ? payoutNativeSum / payoutN : null;
+  // Équité : on ne compare à la roue actuelle que les tours joués avec elle (les tours d'une ancienne configuration
+  // donneraient de faux « écarts anormaux » après chaque changement).
+  const configSince: string | null = c?.segments_changed_at ?? null;
+  const fair = spinsSince(spins, configSince);
+  const fairPayoutSum = fair.reduce((t, x) => t + Number(x.final_reward_amount || 0), 0);
+  const fairAvgPayout = fair.length ? fairPayoutSum / fair.length : null;
   let z: number | null = null;
-  if (singleAsset && payoutN >= 30 && evNative > 0) {
+  if (singleAsset && fair.length >= 30 && evNative > 0) {
     const variance = segs.reduce((s, x) => s + prob(x) * Math.pow((x.reward_amount ?? 0) - evNative, 2), 0);
-    z = variance > 0 ? ((avgPayout as number) - evNative) / Math.sqrt(variance / payoutN) : null;
+    z = variance > 0 ? ((fairAvgPayout as number) - evNative) / Math.sqrt(variance / fair.length) : null;
   }
 
   // Répartition par segment (segments actifs)
-  const n = spins.length;
+  const n = fair.length;
   const known = new Set(segs.map((s) => s.id));
   const segments = segs.map((s) => {
-    const observed = spins.filter((x) => x.segment_id === s.id).length;
+    const observed = fair.filter((x) => x.segment_id === s.id).length;
     const p = prob(s); const expected = n * p;
     const sd = Math.sqrt(n * p * (1 - p));
     return { label: s.label, probability: p * 100, expected, observed, z: n >= 30 && sd > 0 ? (observed - expected) / sd : null };
@@ -91,7 +100,7 @@ export async function loadWheelAudit(periodDays: number, now = Date.now()): Prom
 
   const observed = {
     spins: n, paid, free, betsUsd, paidPayoutUsd, freePayoutUsd, netUsd: betsUsd - paidPayoutUsd - freePayoutUsd,
-    rtpPaidPct: betsUsd > 0 ? (paidPayoutUsd / betsUsd) * 100 : null, rtpAllPct: betsUsd > 0 ? ((paidPayoutUsd + freePayoutUsd) / betsUsd) * 100 : null, avgPayout, z
+    rtpPaidPct: betsUsd > 0 ? (paidPayoutUsd / betsUsd) * 100 : null, rtpAllPct: betsUsd > 0 ? ((paidPayoutUsd + freePayoutUsd) / betsUsd) * 100 : null, avgPayout, z, fairSpins: fair.length, fairAvgPayout
   };
 
   // ─ Signaux ─
@@ -106,11 +115,11 @@ export async function loadWheelAudit(periodDays: number, now = Date.now()): Prom
   }
   if (observed.z !== null) {
     const az = Math.abs(observed.z);
-    signals.push({ tone: az > 3 ? "bad" : az > 2 ? "warn" : "ok", title: az > 3 ? "Écart anormal entre les gains réels et la roue configurée" : az > 2 ? "Écart notable entre les gains réels et la roue" : "Le tirage est conforme à la roue configurée", detail: `Gain moyen observé : ${(observed.avgPayout ?? 0).toFixed(1)} ${theory?.singleAsset ?? ""} pour ${(theory?.evNative ?? 0).toFixed(1)} attendus sur ${n} tours (écart statistique : ${observed.z.toFixed(1)} écart-type). ${az > 3 ? "Vérifiez la configuration des segments et la fonction de tirage." : "En dessous de 2, l'écart s'explique par le hasard."}` });
-  } else if (n > 0) signals.push({ tone: "info", title: "Trop peu de tours pour tester l'équité", detail: `${n} tour(s) sur la période : il en faut au moins 30 pour comparer aux probabilités.` });
-  if (observed.free > 0) signals.push({ tone: "info", title: `Tours gratuits : ${f(observed.freePayoutUsd)} versés`, detail: `${observed.free} tours gratuits sur ${n} (${((observed.free / Math.max(n, 1)) * 100).toFixed(0)} %). Ils ne rapportent rien mais versent des gains : c'est votre coût d'acquisition. ${observed.betsUsd > 0 ? `Soit ${((observed.freePayoutUsd / observed.betsUsd) * 100).toFixed(0)} % des mises encaissées.` : ""}` });
+    signals.push({ tone: az > 3 ? "bad" : az > 2 ? "warn" : "ok", title: az > 3 ? "Écart anormal entre les gains réels et la roue configurée" : az > 2 ? "Écart notable entre les gains réels et la roue" : "Le tirage est conforme à la roue configurée", detail: `Gain moyen observé : ${(observed.fairAvgPayout ?? 0).toFixed(1)} ${theory?.singleAsset ?? ""} pour ${(theory?.evNative ?? 0).toFixed(1)} attendus sur ${n} tours joués depuis la dernière modification de la roue (écart statistique : ${observed.z.toFixed(1)} écart-type). ${az > 3 ? "Vérifiez la configuration des segments et la fonction de tirage." : "En dessous de 2, l'écart s'explique par le hasard."}` });
+  } else if (spins.length > 0) signals.push({ tone: "info", title: "Trop peu de tours pour tester l'équité", detail: `${n} tour(s) joué(s) depuis la dernière modification de la roue : il en faut au moins 30 pour comparer aux probabilités.` });
+  if (observed.free > 0) signals.push({ tone: "info", title: `Tours gratuits : ${f(observed.freePayoutUsd)} versés`, detail: `${observed.free} tours gratuits sur ${spins.length} (${((observed.free / Math.max(spins.length, 1)) * 100).toFixed(0)} %). Ils ne rapportent rien mais versent des gains : c'est votre coût d'acquisition. ${observed.betsUsd > 0 ? `Soit ${((observed.freePayoutUsd / observed.betsUsd) * 100).toFixed(0)} % des mises encaissées.` : ""}` });
   if (config && config.jackpotAmount > 0 && !segs.some((s) => s.is_jackpot)) signals.push({ tone: "warn", title: `Jackpot de ${config.jackpotAmount} ${config.jackpotAsset} impossible à gagner`, detail: `${config.jackpotPct} % de chaque mise alimente une cagnotte, mais aucun segment actif n'est marqué jackpot. Soit vous ajoutez le segment, soit vous retirez la contribution : les joueurs financent aujourd'hui une cagnotte qu'ils ne peuvent pas gagner.` });
-  if (oldSegmentSpins > 0) signals.push({ tone: "info", title: `${oldSegmentSpins} tour(s) sur des segments aujourd'hui désactivés`, detail: "La roue a été reconfigurée pendant la période : la comparaison avec les probabilités actuelles est approximative. Choisissez une période plus courte pour un test précis." });
+  if (oldSegmentSpins > 0) signals.push({ tone: "info", title: `${oldSegmentSpins} tour(s) joué(s) avec d'anciennes cases`, detail: `La roue a été reconfigurée pendant la période. Le test d'équité et la répartition ne portent que sur les ${fair.length} tour(s) joué(s) depuis la dernière modification ; le rendement et les montants couvrent toute la période.` });
 
-  return { periodDays, config, theory, observed, segments, oldSegmentSpins, byBetAsset, signals, error: [segRes.error, cfgRes.error, spinRes.error, valuer.error].filter(Boolean).join(" · ") || undefined };
+  return { periodDays, config, theory, observed, configSince, segments, oldSegmentSpins, byBetAsset, signals, error: [segRes.error, cfgRes.error, spinRes.error, valuer.error].filter(Boolean).join(" · ") || undefined };
 }

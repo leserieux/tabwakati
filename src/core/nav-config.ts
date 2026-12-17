@@ -72,7 +72,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "finance", label: "Finance", icon: "percent", tabs: [
     { href: "/dashboard/pnl", label: "Résultat (P&L)", exact: true, keywords: "p&l pnl profit benefice revenus compte de resultat marge" },
     { href: "/dashboard/fees", label: "Frais", keywords: "commissions frais prelevements" },
-    { href: "/dashboard/advanced", label: "Réglages avancés", keywords: "niveaux xp recompenses roue cases probabilites score points alertes seuils burn regles messages erreurs paiement" },
+    { href: "/dashboard/advanced", label: "Réglages avancés", keywords: "niveaux xp recompenses score points alertes seuils burn regles messages erreurs paiement" },
     { href: "/dashboard/fee-settings", label: "Réglage des frais", keywords: "frais reglages commissions retrait swap p2p marge spread penalite interets taux modifier tarifs" },
     { href: "/dashboard/pnl/depots", label: "Revenus des dépôts", keywords: "marge depots revenus conversion" }
   ] },
@@ -114,8 +114,8 @@ export function resolveNav(pathname: string): { section: Section | null; tab: Ta
  */
 export interface SettingLink { href: string; label: string; keywords: string }
 export const SETTING_LINKS: readonly SettingLink[] = [
-  { href: "/dashboard/games#reglages-roue", label: "Prix du spin (tour de roue payant)", keywords: "spin cout tour payant prix roue fortune tours gratuits par jour jackpot streak" },
-  { href: "/dashboard/advanced#roue", label: "Cases de la roue : gains et probabilités", keywords: "roue segments cases gain probabilite jackpot recompense" },
+  { href: "/dashboard/games/roue#prix", label: "Prix du spin (tour de roue payant)", keywords: "spin cout tour payant prix roue fortune tours gratuits par jour streak serie bonus messages" },
+  { href: "/dashboard/games/roue#cases", label: "Cases de la roue : gains et probabilités", keywords: "roue segments cases gain probabilite recompense ajouter case retirer couleur rtp retour joueur" },
   { href: "/dashboard/games#reglages-prediction", label: "Gain des paris de prédiction", keywords: "prediction multiplicateur mise paris gain duree" },
   { href: "/dashboard/advanced#niveaux", label: "Niveaux : XP, avantages et cadeaux", keywords: "niveaux xp recompenses cadeau passage de niveau remise bonus" },
   { href: "/dashboard/fee-settings#actifs", label: "Frais de retrait, P2P et swap par actif", keywords: "frais retrait transfert p2p swap commission pourcentage fixe" },

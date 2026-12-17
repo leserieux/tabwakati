@@ -39,28 +39,6 @@ export function dualControlEnabled(env: Record<string, string | undefined> = pro
 }
 
 /**
- * Périmètres exemptés de la double validation (un seul admin suffit, le motif reste obligatoire et tracé).
- * Un périmètre est soit un type sensible entier (ex. « advanced.update »), soit un sous-périmètre précis
- * (ex. « advanced.wheel » : uniquement les cases de la roue).
- * Par défaut : la roue. Variable ADMIN_DUAL_CONTROL_EXEMPT (liste séparée par des virgules) pour changer ;
- * vide (ADMIN_DUAL_CONTROL_EXEMPT=) = plus aucune exemption, la roue repasse en double validation.
- */
-export const DEFAULT_EXEMPT_SCOPES = ["advanced.wheel"];
-
-export function exemptScopes(env: Record<string, string | undefined> = process.env): string[] {
-  const raw = env.ADMIN_DUAL_CONTROL_EXEMPT;
-  if (raw === undefined) return DEFAULT_EXEMPT_SCOPES;
-  return raw.split(",").map((x) => x.trim()).filter(Boolean);
-}
-
-/** La double validation s'applique-t-elle à cette action ? (interrupteur global ET pas d'exemption) */
-export function dualControlRequired(type: string, scope?: string, env: Record<string, string | undefined> = process.env): boolean {
-  if (!dualControlEnabled(env)) return false;
-  const exempt = exemptScopes(env);
-  return !(exempt.includes(type) || (scope !== undefined && exempt.includes(scope)));
-}
-
-/**
  * Valeurs d'un formulaire à garder dans la demande. On écarte le motif (stocké à part), les champs techniques
  * que Next ajoute aux actions serveur (« $ACTION_… ») et les fichiers.
  */

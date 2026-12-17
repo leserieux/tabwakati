@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { redirect } from "next/navigation";
 import { getSupabaseAdmin } from "@/core/db/supabase";
 import { getCurrentActor, logAdminAction } from "@/core/audit";
-import { SENSITIVE_ACTIONS, dualControlRequired, formToPayload, reasonProblem, type SensitiveType } from "@/core/approvals/policy";
+import { SENSITIVE_ACTIONS, dualControlEnabled, formToPayload, reasonProblem, type SensitiveType } from "@/core/approvals/policy";
 
 // Singleton partagé via globalThis : si Next duplique ce module dans deux bundles, le contexte de rejeu reste le même.
 type ReplayStore = { approvalId: string; reason: string };
@@ -30,7 +30,7 @@ export type GateOutcome =
   | { kind: "pending"; approvalId: string; message: string }
   | { kind: "error"; message: string };
 
-export async function evaluateGate(p: { type: SensitiveType; summary?: string; reason: string; payload: Record<string, string>; scope?: string }): Promise<GateOutcome> {
+export async function evaluateGate(p: { type: SensitiveType; summary?: string; reason: string; payload: Record<string, string> }): Promise<GateOutcome> {
   const replay = replayContext.getStore();
   if (replay) return { kind: "proceed", reason: replay.reason, approvalId: replay.approvalId };
 
@@ -39,7 +39,7 @@ export async function evaluateGate(p: { type: SensitiveType; summary?: string; r
   const reason = p.reason.trim();
   const summary = p.summary ?? SENSITIVE_ACTIONS[p.type];
 
-  if (!dualControlRequired(p.type, p.scope)) {
+  if (!dualControlEnabled()) {
     await logAdminAction({ action: "sensitive.confirmed", summary: `${summary} (motif : ${reason})`, target: p.type, status: "success" });
     return { kind: "proceed", reason };
   }
@@ -53,8 +53,8 @@ export async function evaluateGate(p: { type: SensitiveType; summary?: string; r
 }
 
 /** Version « formulaire » : lit le motif et les champs du formulaire. */
-export function gateForm(type: SensitiveType, formData: FormData, summary?: string, scope?: string): Promise<GateOutcome> {
-  return evaluateGate({ type, summary, scope, reason: String(formData.get("reason") ?? ""), payload: formToPayload(formData) });
+export function gateForm(type: SensitiveType, formData: FormData, summary?: string): Promise<GateOutcome> {
+  return evaluateGate({ type, summary, reason: String(formData.get("reason") ?? ""), payload: formToPayload(formData) });
 }
 
 /** Renvoie sur la page d'origine avec le bon message quand l'action ne doit pas s'exécuter maintenant. */
