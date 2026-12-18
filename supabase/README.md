@@ -43,3 +43,11 @@ Règles d'écriture SQL : voir [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md#5
 
 Le tirage lui-même est dans l'Edge Function `spin-wheel` (cases actives triées par id, probabilités normalisées) ; le niveau minimum d'une case et `display_order` ne sont pas lus par le tirage.
 
+## Futures : suivi des frais (décembre 2026)
+
+- `20261217160000_futures_fees_tracking.sql` : lecture seule, aucun mouvement d'argent modifié. Les frais futures sont calculés et encaissés correctement (ils coïncident au centime avec `platform_fees`) ; les frais périodiques s'accumulent à chaque intervalle dans `futures_positions.fees_funding` et ne sont versés à la plateforme qu'à la fermeture de la position (`fn_fut_book_settlement`).
+  - `admin_futures_accrued_funding` / `admin_futures_accrued_daily` : frais périodiques **courus** sur les positions ouvertes, par période et par jour.
+  - `admin_futures_money_period` / `admin_futures_money_daily` : frais lus dans `platform_fees` à la date d'**encaissement** (comme le P&L global) ; clés existantes conservées, ajout de `fees_funding_accrued` et `net_with_accrued`.
+  - `admin_futures_money` : `pending.unrealized_net_of_funding` (PNL latent de la plateforme après frais courus).
+  - `admin_futures_health` : `fees_expected` / `fees_booked` / `fees_diff` ; la page Futures alerte si un frais n'a pas été encaissé (`collect_fee_to_platform` renvoie NULL avec un simple WARNING en cas d'échec).
+

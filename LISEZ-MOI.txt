@@ -1,0 +1,13 @@
+MISE A JOUR : roue de la fortune + suivi des frais Futures
+
+COMMENT L'APPLIQUER (GitHub, sans ligne de commande)
+1. Décompresse ce zip.
+2. Sur GitHub : ton dépôt > "Add file" > "Upload files".
+3. Glisse les trois dossiers  src , supabase , tests  dans la zone de dépôt (GitHub fusionne : seuls les fichiers présents ici sont remplacés ou ajoutés, rien d'autre n'est touché).
+4. "Commit changes". Vercel redéploie tout seul.
+
+A SUPPRIMER A LA MAIN (facultatif, ne sert plus à rien) :
+  - A_SUPPRIMER.txt
+  - src/app/dashboard/wakati/wakati-tabs.tsx
+
+BASE DE DONNEES : les migrations du dossier supabase/migrations sont DEJA appliquées en production. Ne les rejoue pas.

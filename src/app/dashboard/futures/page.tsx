@@ -238,10 +238,10 @@ export default async function FuturesPage({ searchParams }: { searchParams: Sett
         )}
       </Section>
 
-      <Section title="Résultat par jour" hint={`14 derniers jours (UTC), en ${cur}. Point de vue de la plateforme : + = elle gagne.`}>
+      <Section title="Résultat par jour" hint={`14 derniers jours (UTC), en ${cur}. Point de vue de la plateforme : + = elle gagne. Les frais encaissés sont datés du jour où la plateforme les a reçus ; « Périodiques courus » = frais accumulés ce jour-là sur des positions encore ouvertes (versés à leur fermeture, donc pas dans le résultat net).`}>
         {dailyRes.rows.length === 0 ? <Empty text="Aucune donnée." /> : (
           <TableWrap>
-            <thead><tr><Th>Jour</Th><Th right>Frais encaissés</Th><Th right>PNL de trading</Th><Th right>Résultat net</Th><Th right hideSm>Clôturées</Th><Th right hideSm>Liquidations</Th></tr></thead>
+            <thead><tr><Th>Jour</Th><Th right>Frais encaissés</Th><Th right hideSm>Périodiques courus</Th><Th right>PNL de trading</Th><Th right>Résultat net</Th><Th right hideSm>Clôturées</Th><Th right hideSm>Liquidations</Th></tr></thead>
             <tbody>
               {dailyRes.rows.map((d) => {
                 const fees = d.fees_open + d.fees_funding + d.fees_close;
@@ -249,6 +249,7 @@ export default async function FuturesPage({ searchParams }: { searchParams: Sett
                   <tr key={d.day}>
                     <Td label="Jour">{d.day}</Td>
                     <Td right label="Frais encaissés"><span className={fees > 0.004 ? "wk-money-pos" : ""}>{sg(fees)}</span></Td>
+                    <Td right hideSm label="Périodiques courus"><i className={d.accrued > 0.004 ? "wk-money-pos" : ""}>{sg(d.accrued)}</i></Td>
                     <Td right label="PNL de trading"><span className={d.trading_pnl > 0.004 ? "wk-money-pos" : d.trading_pnl < -0.004 ? "wk-money-neg" : ""}>{sg(d.trading_pnl)}</span></Td>
                     <Td right label="Résultat net"><b className={d.net > 0.004 ? "wk-money-pos" : d.net < -0.004 ? "wk-money-neg" : ""}>{sg(d.net)}</b></Td>
                     <Td right hideSm label="Clôturées">{d.trades}</Td>
@@ -359,7 +360,7 @@ export default async function FuturesPage({ searchParams }: { searchParams: Sett
           <TextField label="Raccourcis de levier" name="leverage_presets" defaultValue={cfg.leverage_presets.join(", ")} hint="Séparés par des virgules, dans l'intervalle ci-dessus." />
           <Field label="Frais d'ouverture (% de la taille)" name="open_fee_pct" defaultValue={cfg.open_fee_pct} hint="Taille = marge × levier." />
           <Field label="Frais de fermeture (% de la taille)" name="close_fee_pct" defaultValue={cfg.close_fee_pct} />
-          <Field label="Frais périodiques (% de la taille)" name="fee_rate_pct" defaultValue={cfg.fee_rate_pct} hint={`Prélevés sur la marge à chaque intervalle.${dailyFeePerDay > 0 ? ` Actuellement ≈ ${formatNumber(dailyFeePerDay, 3)} % de la taille par jour.` : ""}`} />
+          <Field label="Frais périodiques (% de la taille)" name="fee_rate_pct" defaultValue={cfg.fee_rate_pct} hint={`S'accumulent à chaque intervalle et sont prélevés sur la marge du joueur ; ils sont versés à la plateforme à la fermeture de la position.${dailyFeePerDay > 0 ? ` Actuellement ≈ ${formatNumber(dailyFeePerDay, 3)} % de la taille par jour.` : ""}`} />
           <Field label="Intervalle des frais (secondes)" name="fee_interval_seconds" step="1" defaultValue={cfg.fee_interval_seconds} hint="3600 = 1 h, 28800 = 8 h, 86400 = 24 h. 0 = pas de frais périodiques." />
           <Field label="Marge de maintenance (% de la taille)" name="maintenance_margin_pct" defaultValue={cfg.maintenance_margin_pct} hint="Ce champ n'est plus lu à l'ouverture : chaque marché a sa propre marge de maintenance (section « Réglages des marchés »)." />
           <Field label="Positions ouvertes max / utilisateur" name="max_open_positions" step="1" defaultValue={cfg.max_open_positions} />

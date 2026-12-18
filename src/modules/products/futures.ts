@@ -57,14 +57,27 @@ export interface FuturesOverview {
 }
 
 export interface MoneyPeriod {
+  /** Frais ENCAISSÉS (registre platform_fees, à la date d'encaissement). Les périodiques ne sont versés qu'à la fermeture de la position. */
   fees_open: number; fees_funding: number; fees_close: number; fees_total: number;
   trading_pnl: number; net: number; trades: number; liquidations: number; volume: number;
+  /** Frais périodiques COURUS sur les positions ouvertes pendant la période, pas encore encaissés. */
+  fees_funding_accrued: number;
+  /** Résultat encaissé + frais périodiques courus. */
+  net_with_accrued: number;
 }
 export interface FuturesMoney {
   today: MoneyPeriod; d7: MoneyPeriod; d30: MoneyPeriod; all: MoneyPeriod;
-  pending: { open_positions: number; margin_locked: number; accrued_funding: number; unrealized_platform_pnl: number };
+  pending: {
+    open_positions: number; margin_locked: number; accrued_funding: number; unrealized_platform_pnl: number;
+    /** PNL latent de la plateforme après les frais périodiques déjà courus (que le joueur paiera à la fermeture). */
+    unrealized_net_of_funding: number;
+  };
 }
-export interface MoneyDay { day: string; fees_open: number; fees_funding: number; fees_close: number; trading_pnl: number; net: number; trades: number; liquidations: number }
+export interface MoneyDay {
+  day: string; fees_open: number; fees_funding: number; fees_close: number; trading_pnl: number; net: number; trades: number; liquidations: number;
+  /** Frais périodiques courus ce jour-là sur les positions ouvertes (non encaissés). */
+  accrued: number;
+}
 
 export interface FuturesHealth {
   stale_markets: string | null;
@@ -73,6 +86,8 @@ export interface FuturesHealth {
   cron_last_run: string | null; cron_last_age_s: number | null; cron_last_status: string | null; cron_last_message: string | null;
   stale_open_positions: number;
   ledger_expected_net: number; ledger_actual_net: number; ledger_diff: number;
+  /** Frais dus d'après les positions, frais réellement versés à la plateforme (platform_fees), et leur écart (versés − dus). */
+  fees_expected: number; fees_booked: number; fees_diff: number;
 }
 
 export interface OpenPositionRow {
@@ -194,7 +209,8 @@ export async function loadFuturesHealth(): Promise<{ data: FuturesHealth | null;
         cron_last_status: d?.cron_last_status ?? null, cron_last_message: d?.cron_last_message ?? null,
         stale_markets: d?.stale_markets ?? null,
         stale_open_positions: n(d?.stale_open_positions),
-        ledger_expected_net: n(d?.ledger_expected_net), ledger_actual_net: n(d?.ledger_actual_net), ledger_diff: n(d?.ledger_diff)
+        ledger_expected_net: n(d?.ledger_expected_net), ledger_actual_net: n(d?.ledger_actual_net), ledger_diff: n(d?.ledger_diff),
+        fees_expected: n(d?.fees_expected), fees_booked: n(d?.fees_booked), fees_diff: n(d?.fees_diff)
       }
     };
   } catch (e: any) {
@@ -308,7 +324,8 @@ export interface FuturesAlert { tone: "ok" | "warn" | "bad" | "info"; text: stri
 
 const mp = (p: any): MoneyPeriod => ({
   fees_open: n(p?.fees_open), fees_funding: n(p?.fees_funding), fees_close: n(p?.fees_close), fees_total: n(p?.fees_total),
-  trading_pnl: n(p?.trading_pnl), net: n(p?.net), trades: n(p?.trades), liquidations: n(p?.liquidations), volume: n(p?.volume)
+  trading_pnl: n(p?.trading_pnl), net: n(p?.net), trades: n(p?.trades), liquidations: n(p?.liquidations), volume: n(p?.volume),
+  fees_funding_accrued: n(p?.fees_funding_accrued), net_with_accrued: n(p?.net_with_accrued ?? p?.net)
 });
 
 /** Chiffres d'argent du futures, point de vue de la PLATEFORME (+ = elle gagne). Ne lève jamais. */
@@ -322,7 +339,8 @@ export async function loadFuturesMoney(): Promise<{ data: FuturesMoney | null; e
         today: mp(d?.today), d7: mp(d?.d7), d30: mp(d?.d30), all: mp(d?.all),
         pending: {
           open_positions: n(d?.pending?.open_positions), margin_locked: n(d?.pending?.margin_locked),
-          accrued_funding: n(d?.pending?.accrued_funding), unrealized_platform_pnl: n(d?.pending?.unrealized_platform_pnl)
+          accrued_funding: n(d?.pending?.accrued_funding), unrealized_platform_pnl: n(d?.pending?.unrealized_platform_pnl),
+          unrealized_net_of_funding: n(d?.pending?.unrealized_net_of_funding ?? (n(d?.pending?.unrealized_platform_pnl) + n(d?.pending?.accrued_funding)))
         }
       }
     };
@@ -333,13 +351,18 @@ export async function loadFuturesMoney(): Promise<{ data: FuturesMoney | null; e
 
 export async function loadMoneyDaily(days = 14): Promise<{ rows: MoneyDay[]; error?: string }> {
   try {
-    const { data, error } = await getSupabaseAdmin().rpc("admin_futures_money_daily", { p_days: days });
-    if (error) return { rows: [], error: error.message };
+    const db = getSupabaseAdmin();
+    const [daily, accrued] = await Promise.all([db.rpc("admin_futures_money_daily", { p_days: days }), db.rpc("admin_futures_accrued_daily", { p_days: days })]);
+    if (daily.error) return { rows: [], error: daily.error.message };
+    // Les frais courus sont une information en plus : si leur lecture échoue, le tableau reste affiché (courus à 0) et l'erreur est signalée.
+    const byDay = new Map<string, number>(((accrued.data as any[]) ?? []).map((r) => [String(r.day), n(r.accrued)]));
     return {
-      rows: ((data as any[]) ?? []).map((r) => ({
+      rows: ((daily.data as any[]) ?? []).map((r) => ({
         day: String(r.day), fees_open: n(r.fees_open), fees_funding: n(r.fees_funding), fees_close: n(r.fees_close),
-        trading_pnl: n(r.trading_pnl), net: n(r.net), trades: n(r.trades), liquidations: n(r.liquidations)
-      }))
+        trading_pnl: n(r.trading_pnl), net: n(r.net), trades: n(r.trades), liquidations: n(r.liquidations),
+        accrued: byDay.get(String(r.day)) ?? 0
+      })),
+      error: accrued.error ? `frais courus : ${accrued.error.message}` : undefined
     };
   } catch (e: any) {
     return { rows: [], error: e?.message || "Erreur inconnue" };
@@ -361,6 +384,7 @@ export function buildAlerts(ov: FuturesOverview | null, health: FuturesHealth | 
   else if (health.price_age_s !== null && health.price_age_s > 30) out.push({ tone: open > 0 ? "bad" : "warn", text: `Prix en retard : ${health.stale_markets ?? `${Math.round(health.price_age_s)} s`} (limite d'ouverture/fermeture : 15 s). Vérifiez le relevé des prix.` });
 
   if (open > 0 && health.stale_open_positions > 0) out.push({ tone: "warn", text: `${health.stale_open_positions} position(s) ouverte(s) non contrôlée(s) depuis plus de 60 s.` });
+  if (Math.abs(health.fees_diff) > 0.01) out.push({ tone: "bad", text: `Frais futures non rapprochés : ${health.fees_booked.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} versés à la plateforme pour ${health.fees_expected.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} dus d'après les positions (écart ${health.fees_diff.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}). ${health.fees_diff < 0 ? "Un frais n'a pas été encaissé." : "Un frais a été encaissé en trop."}` });
   if (Math.abs(health.ledger_diff) > 0.01) out.push({ tone: "bad", text: `Écart de rapprochement : le ledger des transactions et les positions diffèrent de ${health.ledger_diff.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}.` });
 
   for (const m of markets) {
